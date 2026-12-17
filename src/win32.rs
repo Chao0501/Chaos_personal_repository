@@ -3,6 +3,7 @@
 use std::ffi::c_void;
 
 pub type BOOL = i32;
+pub type HRESULT = i32;
 pub type HWND = *mut c_void;
 pub type HMENU = *mut c_void;
 pub type HICON = *mut c_void;
@@ -151,6 +152,7 @@ pub const ES_AUTOHSCROLL: u32 = 0x0080;
 pub const BS_DEFPUSHBUTTON: u32 = 0x00000001;
 pub const BS_PUSHBUTTON: u32 = 0x00000000;
 pub const SW_SHOW: i32 = 5;
+pub const SW_SHOWNOACTIVATE: i32 = 4;
 pub const SW_SHOWNORMAL: i32 = 1;
 pub const SW_HIDE: i32 = 0;
 
@@ -205,6 +207,9 @@ pub const DEFAULT_GUI_FONT: i32 = 17;
 pub const ERROR_ALREADY_EXISTS: u32 = 183;
 
 pub const MN_GETHMENU: u32 = 0x01E1;
+
+pub const OBJID_CLIENT: u32 = 0xFFFF_FFFC;
+pub const COINIT_APARTMENTTHREADED: u32 = 0x2;
 
 #[link(name = "kernel32")]
 extern "system" {
@@ -318,6 +323,30 @@ extern "system" {
 #[link(name = "shell32")]
 extern "system" {
     pub fn Shell_NotifyIconW(dwMessage: u32, lpData: *const NOTIFYICONDATAW) -> BOOL;
+    pub fn ShellExecuteW(
+        hwnd: HWND,
+        lpOperation: *const u16,
+        lpFile: *const u16,
+        lpParameters: *const u16,
+        lpDirectory: *const u16,
+        nShowCmd: i32,
+    ) -> HINSTANCE;
+}
+
+#[link(name = "ole32")]
+extern "system" {
+    pub fn CoInitializeEx(pvReserved: *const c_void, dwCoInit: u32) -> HRESULT;
+    pub fn CoUninitialize();
+}
+
+#[link(name = "oleacc")]
+extern "system" {
+    pub fn AccessibleObjectFromWindow(
+        hwnd: HWND,
+        dwId: u32,
+        riid: *const GUID,
+        ppvObject: *mut *mut c_void,
+    ) -> HRESULT;
 }
 
 #[link(name = "advapi32")]

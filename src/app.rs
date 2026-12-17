@@ -34,6 +34,7 @@ const MENU_TOGGLE: u32 = 1001;
 const MENU_SETTINGS: u32 = 1002;
 const MENU_ABOUT: u32 = 1003;
 const MENU_EXIT: u32 = 1004;
+const MENU_OPEN_LOG: u32 = 1005;
 
 const COLOR_WINDOW: i32 = 5;
 
@@ -155,6 +156,30 @@ impl Drop for InstanceGuard {
             unsafe {
                 let _ = CloseHandle(self.0);
             }
+        }
+    }
+}
+
+struct ComApartment {
+    initialized: bool,
+}
+
+impl ComApartment {
+    fn init() -> Self {
+        let hr = unsafe { CoInitializeEx(null(), COINIT_APARTMENTTHREADED) };
+        let initialized = hr >= 0;
+        logging::log(&format!(
+            "CoInitializeEx: hr=0x{:08X} initialized={}",
+            hr as u32, initialized
+        ));
+        Self { initialized }
+    }
+}
+
+impl Drop for ComApartment {
+    fn drop(&mut self) {
+        if self.initialized {
+            unsafe { CoUninitialize() };
         }
     }
 }
@@ -321,7 +346,7 @@ impl App {
             return;
         }
         let state = if self.hidden {
-            "已隐藏 · 细线"
+            "已隐藏"
         } else {
             "显示中"
         };
@@ -395,7 +420,7 @@ impl App {
 
     fn show_about(&self) {
         let text = format!(
-            "岛仔隐藏助手 {APP_VERSION}\n\n用 {} 在「显示」和「细线隐藏」之间切换。\n\n它复用岛仔 0.6.77 自己的「极简刘海」细线显示和悬停逻辑；不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}",
+            "岛仔隐藏助手 {APP_VERSION}\n\n用 {} 在「显示」和「隐藏」之间切换。\n\n一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
             self.config.hotkey.display(),
             config::config_path().display(),
             config::log_path().display()
@@ -419,11 +444,12 @@ impl App {
             let toggle_text = if self.hidden {
                 format!("显示岛仔\t{}", self.config.hotkey.display())
             } else {
-                format!("隐藏为细线\t{}", self.config.hotkey.display())
+                format!("隐藏岛仔\t{}", self.config.hotkey.display())
             };
             append_menu_item(menu, MENU_TOGGLE, &toggle_text);
             append_menu_item(menu, MENU_SETTINGS, "设置快捷键…");
             append_menu_item(menu, MENU_ABOUT, "关于…");
+            append_menu_item(menu, MENU_OPEN_LOG, "打开日志文件夹");
             append_menu_separator(menu);
             append_menu_item(menu, MENU_EXIT, "退出");
 
@@ -447,34 +473,102 @@ impl App {
                 MENU_TOGGLE => self.handle_hotkey(),
                 MENU_SETTINGS => self.open_settings(),
                 MENU_ABOUT => self.show_about(),
+                MENU_OPEN_LOG => self.open_log_folder(),
                 MENU_EXIT => self.quit_requested = true,
                 _ => {}
             }
         }
     }
 
+    fn open_log_folder(&self) {
+        let path = config::log_path();
+        let Some(parent) = path.parent() else {
+            logging::log("open log folder: no log parent path");
+            return;
+        };
+        if let Err(error) = std::fs::create_dir_all(parent) {
+            logging::log(&format!(
+                "open log folder failed to create directory: {error}"
+            ));
+            return;
+        }
+        unsafe {
+            let operation = wide("open");
+            let directory = wide(&parent.to_string_lossy());
+            let result = ShellExecuteW(
+                self.hwnd,
+                operation.as_ptr(),
+                directory.as_ptr(),
+                null(),
+                null(),
+                SW_SHOWNORMAL,
+            );
+            let ok = result as isize > 32;
+            logging::log(&format!(
+                "open log folder: path={} ok={}",
+                parent.display(),
+                ok
+            ));
+            if !ok {
+                show_message(
+                    self.hwnd,
+                    "打开日志文件夹失败",
+                    &format!("无法打开：\n{}", parent.display()),
+                    MB_OK | MB_ICONWARNING,
+                );
+            }
+        }
+    }
+
     fn handle_hotkey(&mut self) {
-        if self.hidden {
-            logging::log("toggle requested: showing island");
+        let started = Instant::now();
+        let was_hidden = self.hidden;
+        logging::log(&format!(
+            "toggle requested: {} snapshot {{ {} }} cursor={} foreground=0x{:X}",
+            if was_hidden {
+                "showing island"
+            } else {
+                "hiding island"
+            },
+            host_snapshot(),
+            cursor_text(),
+            unsafe { GetForegroundWindow() as usize }
+        ));
+        if was_hidden {
             match self.show_island() {
                 Ok(()) => {
-                    logging::log("show ok");
+                    logging::log(&format!(
+                        "show ok; elapsed_ms={} after {{ {} }}",
+                        started.elapsed().as_millis(),
+                        host_snapshot()
+                    ));
                     self.update_tray_tip();
                 }
                 Err(error) => {
-                    logging::log(&format!("show failed: {error}"));
+                    logging::log(&format!(
+                        "show failed: {error}; elapsed_ms={} after {{ {} }}",
+                        started.elapsed().as_millis(),
+                        host_snapshot()
+                    ));
                     self.tray_notify("岛仔隐藏助手：显示失败", &error);
                 }
             }
         } else {
-            logging::log("toggle requested: hiding island");
             match self.hide_island() {
                 Ok(()) => {
-                    logging::log("hide ok");
+                    logging::log(&format!(
+                        "hide ok; elapsed_ms={} after {{ {} }}",
+                        started.elapsed().as_millis(),
+                        host_snapshot()
+                    ));
                     self.update_tray_tip();
                 }
                 Err(error) => {
-                    logging::log(&format!("hide failed: {error}"));
+                    logging::log(&format!(
+                        "hide failed: {error}; elapsed_ms={} after {{ {} }}",
+                        started.elapsed().as_millis(),
+                        host_snapshot()
+                    ));
                     self.tray_notify("岛仔隐藏助手：隐藏失败", &error);
                 }
             }
@@ -534,35 +628,54 @@ impl App {
         }
         set_host_flag(HostFlag::Minimal, true)?;
 
-        // A pointer already hovering the island may have started an expansion while
-        // the menu was operating. Close that once; the host's hotkey path sets its
-        // hover lock, so the line stays put until the pointer leaves and re-enters.
+        // Island lyrics take precedence over the minimal line in Daozai 0.6.77. When
+        // that override is likely, use a short settle wait and then hide the window
+        // itself instead of treating the lyric strip as a timeout.
+        let hs_after = config::read_host_settings();
+        let lyrics_likely = hs_after
+            .as_ref()
+            .is_some_and(|s| s.island_lyrics && s.music_page_visible);
+        let wait_ms = if lyrics_likely { 350 } else { 2500 };
+        let wait_started = Instant::now();
+        let deadline = wait_started + Duration::from_millis(wait_ms);
+        // Setting minimal makes the host briefly show its panel-sized transition
+        // before settling. Do not mistake that for a hover expansion and send the
+        // island hotkey (which would toggle the panel back open).
+        let transient_until = wait_started + Duration::from_millis(300);
         let mut closed_extra = false;
-        let deadline = Instant::now() + Duration::from_millis(2500);
         loop {
-            match daozai::current_state() {
-                IslandState::Minimal => return Ok(()),
-                IslandState::Expanded if !closed_extra => {
-                    unsafe { daozai::post_island_hotkey_toggle(self.host_hwnd) };
-                    closed_extra = true;
-                    sleep(Duration::from_millis(180));
-                }
-                IslandState::Expanded => {
-                    if Instant::now() >= deadline {
-                        return Err("岛仔已切到极简细线，但面板没有收起".into());
-                    }
-                    sleep(Duration::from_millis(80));
-                }
-                _ => {
-                    if Instant::now() >= deadline {
-                        return Err(format!(
-                            "等待岛仔收成细线超时（当前 {}）",
-                            daozai::current_state().describe()
-                        ));
-                    }
-                    sleep(Duration::from_millis(80));
-                }
+            let state = daozai::current_state();
+            if state == IslandState::Minimal {
+                logging::log(&format!(
+                    "hide: minimal line confirmed after {}ms",
+                    wait_started.elapsed().as_millis()
+                ));
+                return Ok(());
             }
+            if state == IslandState::Expanded && !closed_extra && Instant::now() >= transient_until
+            {
+                logging::log(
+                    "hide: still expanded after setting minimal; sending island hotkey once",
+                );
+                unsafe { daozai::post_island_hotkey_toggle(self.host_hwnd) };
+                closed_extra = true;
+                sleep(Duration::from_millis(180));
+                continue;
+            }
+            if Instant::now() >= deadline {
+                if lyrics_likely {
+                    logging::log(&format!(
+                        "hide: state={} after {}ms with minimal=1 and island_lyrics=1; using window hide fallback",
+                        state.describe(),
+                        wait_started.elapsed().as_millis()
+                    ));
+                    unsafe { daozai::hide_main_window_force()? };
+                    logging::log("hide: window hide fallback complete");
+                    return Ok(());
+                }
+                return Err(format!("等待岛仔收成细线超时（当前 {}）", state.describe()));
+            }
+            sleep(Duration::from_millis(30));
         }
     }
 
@@ -570,6 +683,26 @@ impl App {
         if !self.hidden {
             return Ok(());
         }
+        let main = unsafe { daozai::find_main_window() };
+        if main.is_null() {
+            return Err("没有找到岛仔主窗口；岛仔是否已经退出？".into());
+        }
+        if self.host_hwnd != main {
+            logging::log(&format!(
+                "show: host handle changed old=0x{:X} new=0x{:X}",
+                self.host_hwnd as usize, main as usize
+            ));
+            self.host_hwnd = main;
+            self.host_pid = unsafe { daozai::window_pid(main) };
+        }
+
+        // A lyrics-override hide is done with ShowWindow. Bring the window back without
+        // activating it before restoring Daozai flags through its tray menu.
+        if unsafe { IsWindowVisible(main) } == 0 {
+            logging::log("show: host window is hidden; restoring visibility");
+            unsafe { daozai::show_main_window_force()? };
+        }
+
         let state = daozai::current_state();
         if state == IslandState::Unknown {
             return Err("读不到岛仔窗口状态；岛仔是否已经退出？".into());
@@ -580,45 +713,44 @@ impl App {
                 return Err("已发送「呼出岛仔」信号，但面板还没有收起".into());
             }
         }
-        set_host_flag(HostFlag::Minimal, false)?;
 
-        // If a hover started while the menu was open, close it once. Usually the host's
-        // own hover lock from the hotkey already keeps it collapsed.
-        if daozai::current_state() == IslandState::Expanded {
-            unsafe { daozai::post_island_hotkey_toggle(self.host_hwnd) };
-            let _ = daozai::wait_for_state(|s| s != IslandState::Expanded, 1500);
+        let hs = config::read_host_settings()
+            .ok_or_else(|| "无法读取岛仔设置文件（恢复显示设置前）".to_string())?;
+        logging::log(&format!(
+            "show: flags before restore saved_pet={} minimal={} pet={}",
+            self.saved_pet, hs.minimal, hs.pet
+        ));
+
+        // set_pet(true) also clears minimal=false in Daozai 0.6.77. When the user had a
+        // mascot before hiding, one click on "吉祥物" restores both flags in one menu round.
+        if self.saved_pet && !hs.pet {
+            set_host_flag(HostFlag::Mascot, true)?;
+            logging::log("show: one mascot click restored pet and cleared minimal");
+        } else if hs.minimal {
+            set_host_flag(HostFlag::Minimal, false)?;
         }
 
-        if self.saved_pet {
-            let hs = config::read_host_settings()
-                .ok_or_else(|| "无法读取岛仔设置文件（恢复吉祥物设置前）".to_string())?;
-            if !hs.pet {
-                set_host_flag(HostFlag::Mascot, true)?;
-            }
-        }
-
-        // Restoring the foreground to another app can make the host clear its hover lock
-        // (foreground_changed), so a hover may begin just after our menu operations finish.
-        // Watch for that brief window; if an expansion starts, close it once more so the
-        // host's own hotkey path re-arms the lock. This makes "show" stay collapsed while
-        // the pointer is still resting on the island.
-        for _ in 0..3 {
-            let deadline = Instant::now() + Duration::from_millis(1200);
-            let mut started_expanding = false;
-            while Instant::now() < deadline {
-                if daozai::current_state() == IslandState::Expanded {
-                    started_expanding = true;
-                    break;
+        if let Some(after) = config::read_host_settings() {
+            if after.minimal || (self.saved_pet && !after.pet) {
+                logging::log(&format!(
+                    "show: flags still not final minimal={} pet={}; correcting",
+                    after.minimal, after.pet
+                ));
+                if self.saved_pet && !after.pet {
+                    set_host_flag(HostFlag::Mascot, true)?;
                 }
-                sleep(Duration::from_millis(40));
+                if config::read_host_settings().map_or(true, |s| s.minimal) {
+                    set_host_flag(HostFlag::Minimal, false)?;
+                }
             }
-            if !started_expanding {
-                break;
-            }
-            logging::log("show stabilization: closing a late expansion");
+        }
+
+        // If a hover started while the menu was open, close it once. This is an immediate
+        // state check only; the old fixed 1.2 s anti-hover observation loop was removed.
+        if daozai::current_state() == IslandState::Expanded {
+            logging::log("show: panel already expanded after menu restore; closing once");
             unsafe { daozai::post_island_hotkey_toggle(self.host_hwnd) };
             let _ = daozai::wait_for_state(|s| s != IslandState::Expanded, 1500);
-            sleep(Duration::from_millis(200));
         }
 
         config::clear_saved_state();
@@ -956,6 +1088,73 @@ impl App {
     }
 }
 
+fn cursor_text() -> String {
+    let mut point = POINT::default();
+    if unsafe { GetCursorPos(&mut point) } == 0 {
+        "unavailable".to_string()
+    } else {
+        format!("({},{})", point.x, point.y)
+    }
+}
+
+/// Compact snapshot of the host state, used in the diagnostic log only.
+fn host_snapshot() -> String {
+    unsafe {
+        let main = daozai::find_main_window();
+        if main.is_null() {
+            return "host=missing".to_string();
+        }
+        let visible = IsWindowVisible(main) != 0;
+        let state = daozai::read_region(main)
+            .map(|r| r.state())
+            .unwrap_or(IslandState::Unknown);
+        let mut out = format!(
+            "hwnd=0x{:X} visible={} state={}",
+            main as usize,
+            visible,
+            state.describe()
+        );
+        let mut rect = RECT::default();
+        if GetWindowRect(main, &mut rect) != 0 {
+            out.push_str(&format!(
+                " rect=({},{})-({},{}) [{}x{}]",
+                rect.left,
+                rect.top,
+                rect.right,
+                rect.bottom,
+                rect.width(),
+                rect.height()
+            ));
+        }
+        if let Some(region) = daozai::read_region(main) {
+            out.push_str(&format!(
+                " rgn=({},{})-({},{}) [{}x{}]",
+                region.left,
+                region.top,
+                region.right,
+                region.bottom,
+                region.width(),
+                region.height()
+            ));
+        } else {
+            out.push_str(" rgn=none");
+        }
+        if let Some(hs) = config::read_host_settings() {
+            out.push_str(&format!(
+                " minimal={} pet={} island_lyrics={} music_page={} host_hotkey={}",
+                hs.minimal,
+                hs.pet,
+                hs.island_lyrics,
+                hs.music_page_visible,
+                hs.island_hotkey_enabled
+            ));
+        } else {
+            out.push_str(" settings=unreadable");
+        }
+        out
+    }
+}
+
 fn non_null(hwnd: HWND) -> Option<HWND> {
     if hwnd.is_null() {
         None
@@ -1031,7 +1230,7 @@ fn wait_for_host_flag(flag: HostFlag, expected: bool, timeout_ms: u64) -> bool {
         if Instant::now() >= deadline {
             return false;
         }
-        sleep(Duration::from_millis(40));
+        sleep(Duration::from_millis(20));
     }
 }
 
@@ -1044,15 +1243,35 @@ fn set_host_flag(flag: HostFlag, expected: bool) -> Result<(), String> {
     if actual == expected {
         return Ok(());
     }
+    logging::log(&format!(
+        "set_host_flag begin: {:?} {} -> {} (minimal={} pet={})",
+        flag, actual, expected, hs.minimal, hs.pet
+    ));
+    let started = Instant::now();
     unsafe {
         daozai::toggle_host_flag(flag)?;
     }
     if wait_for_host_flag(flag, expected, 2500) {
+        let after = config::read_host_settings();
+        logging::log(&format!(
+            "set_host_flag ok: {:?} expected={} elapsed_ms={} now={:?}",
+            flag,
+            expected,
+            started.elapsed().as_millis(),
+            after
+        ));
         Ok(())
     } else {
         let now = config::read_host_settings();
+        logging::log(&format!(
+            "set_host_flag failed: {:?} expected={} elapsed_ms={} now={:?}",
+            flag,
+            expected,
+            started.elapsed().as_millis(),
+            now
+        ));
         Err(format!(
-            "点击岛仔托盘的「{}」后设置没有变成预期值（现在 {:?}）",
+            "通过岛仔托盘菜单切换「{}」后设置没有变成预期值（现在 {:?}）",
             match flag {
                 HostFlag::Minimal => "极简刘海",
                 HostFlag::Mascot => "吉祥物",
@@ -1166,9 +1385,17 @@ fn message_loop(app: &mut App) {
 }
 
 pub fn run() {
+    logging::install_panic_hook();
     logging::log(&format!(
         "=== island-hide-helper {APP_VERSION} starting ==="
     ));
+    logging::log(&format!(
+        "pid={} exe={:?} log={}",
+        std::process::id(),
+        std::env::current_exe().ok(),
+        config::log_path().display()
+    ));
+    let _com = ComApartment::init();
     let config = config::load_config();
     let saved = config::load_saved_state();
     logging::log(&format!(

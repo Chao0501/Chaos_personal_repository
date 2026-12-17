@@ -1,9 +1,9 @@
 [package]
 name = "island-hide-helper"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 authors = ["Chao0501"]
-description = "Local, unofficial hotkey helper for hiding the Daozai desktop island as a thin line"
+description = "Local, unofficial hotkey helper for hiding the Daozai desktop island"
 license = "MIT"
 repository = "https://github.com/Chao0501/Chaos_personal_repository"
 publish = false
