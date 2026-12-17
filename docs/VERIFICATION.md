@@ -4,7 +4,7 @@
 
 0.1.0 备份：标签 `v0.1.0`（提交 `4f5b210`）；旧发布 exe 也另存为 `%LOCALAPPDATA%\DaozaiHideHelper\backups\island-hide-helper-v0.1.0-pre-msaa.exe`（SHA-256 `816760D77FF0933F0D6A2AF542F55282CA5F60EB53E84DF8F976001B549D4E92`）。
 
-0.1.1 发布 exe：`dist\island-hide-helper.exe`，211968 字节，SHA-256 `26285062294A2E4A9B1D7DC14ACE1978BE186437D94A814B0FD86412AF76AF9C`。
+0.1.1 发布 exe：`dist\island-hide-helper.exe`（含作者信息版本的最终构建），212992 字节，SHA-256 `1A4596BD57C92BCC955538330144087D3DFFF3C7F2B52F6A02557B7580D02C71`。
 
 ## 环境与基线
 
@@ -27,9 +27,9 @@
 
 ## 自动测试
 
-`cargo test --locked`：**7 passed，0 failed**。
+`cargo test --locked`：**8 passed，0 failed**。
 
-覆盖：快捷键语法解析、格式化与保留组合拒绝；岛仔设置解析（含 `island_lyrics`、`visible_pages` 第一位）；隐藏恢复时的设置重写；日志 1 MB 轮转保留 2 份。`cargo fmt --all --check` 通过。
+覆盖：快捷键语法解析、格式化与保留组合拒绝；岛仔设置解析（含 `island_lyrics`、`visible_pages` 第一位）；隐藏恢复时的设置重写；日志 1 MB 轮转保留 2 份；关于文本包含作者、版权、MIT 许可和 GitHub 仓库链接。`cargo fmt --all --check` 通过。
 
 ## 0.1.1 的实测结果
 
@@ -79,6 +79,14 @@
 - `helper.log` 新格式为 `[YYYY-MM-DD HH:MM:SS.mmm]`；记录版本/pid/COM 初始化、每次 toggle 的窗口快照、菜单打开/校验/MSAA、设置变化计时、`cursor_unchanged`、前台恢复耗时、歌词 fallback 与恢复。
 - 单测验证超过 1 MB 后当前文件轮转为 `.1`、旧 `.1` 移到 `.2`；实际运行日志已观察到毫秒时间与各阶段数据。
 - 日志不记录歌曲名/歌词/任意键盘输入；不联网。
+
+### 7. 关于…：作者、版权与仓库链接
+
+- 实际通过助手托盘菜单（`WM_APP+1` + `WM_RBUTTONUP` 打开 `#32768`，MSAA 选中「关于…」）打开关于对话框。菜单无崩溃；helper 菜单子项为：隐藏岛仔 / 设置快捷键… / 关于… / 打开日志文件夹 / 分隔符 / 退出。
+- 弹出 `#32770` 对话框，标题「关于岛仔隐藏助手」。读取到的正文包含：`作者：Chao0501`、`版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）`、`许可证：MIT License`、`GitHub 仓库：https://github.com/Chao0501/Chaos_personal_repository`。
+- 对话框按钮为「是(&Y)」「否(&N)」，默认按钮是「否」。点「否」后对话框关闭，助手继续运行，岛仔状态与设置未变。
+- 第二次打开并点「是」：日志 `open project URL: https://github.com/Chao0501/Chaos_personal_repository ok=true`，Edge 打开该仓库页面。打开后因为 `browser_minimal=1` 且浏览器窗口遮住岛，岛仔按它自己的自动避让显示为 100×24；此时 settings 仍为 `minimal=0 pet=0`，不是助手的隐藏状态。
+- 单元测试 `about_text_has_author_copyright_and_repo_link` 通过（断言作者、版权、MIT、仓库 URL 和提示语）。
 
 ## 未覆盖 / 边界
 

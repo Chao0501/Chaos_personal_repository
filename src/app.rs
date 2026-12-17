@@ -214,6 +214,16 @@ fn show_message(owner: HWND, title: &str, text: &str, flags: u32) -> i32 {
     unsafe { MessageBoxW(owner, t.as_ptr(), c.as_ptr(), flags) }
 }
 
+const PROJECT_URL: &str = env!("CARGO_PKG_REPOSITORY");
+
+fn about_text(hotkey: &str) -> String {
+    format!(
+        "岛仔隐藏助手 {APP_VERSION}\n\n作者：Chao0501\n版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）。\n许可证：MIT License\n\nGitHub 仓库：\n{PROJECT_URL}\n\n点「是」在浏览器中打开 GitHub 仓库，点「否」只关闭本窗口。\n\n它用 {hotkey} 在「显示」和「隐藏」之间切换。一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
+        config::config_path().display(),
+        config::log_path().display()
+    )
+}
+
 fn fatal(message: &str) {
     logging::log(&format!("FATAL: {message}"));
     let body = format!("{message}");
@@ -419,18 +429,37 @@ impl App {
     }
 
     fn show_about(&self) {
-        let text = format!(
-            "岛仔隐藏助手 {APP_VERSION}\n\n用 {} 在「显示」和「隐藏」之间切换。\n\n一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
-            self.config.hotkey.display(),
-            config::config_path().display(),
-            config::log_path().display()
-        );
-        show_message(
+        let text = about_text(&self.config.hotkey.display());
+        let answer = show_message(
             self.hwnd,
             "关于岛仔隐藏助手",
             &text,
-            MB_OK | MB_ICONINFORMATION,
+            MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2,
         );
+        if answer == IDYES {
+            unsafe {
+                let operation = wide("open");
+                let url = wide(PROJECT_URL);
+                let result = ShellExecuteW(
+                    self.hwnd,
+                    operation.as_ptr(),
+                    url.as_ptr(),
+                    null(),
+                    null(),
+                    SW_SHOWNORMAL,
+                );
+                let ok = result as isize > 32;
+                logging::log(&format!("open project URL: {} ok={}", PROJECT_URL, ok));
+                if !ok {
+                    show_message(
+                        self.hwnd,
+                        "打开 GitHub 仓库失败",
+                        &format!("无法打开：\n{PROJECT_URL}"),
+                        MB_OK | MB_ICONWARNING,
+                    );
+                }
+            }
+        }
     }
 
     fn show_tray_menu(&mut self) {
@@ -1472,4 +1501,21 @@ pub fn run() {
         let _ = DestroyWindow(hwnd);
     }
     logging::log("=== exit ===");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_text_has_author_copyright_and_repo_link() {
+        let text = about_text("Ctrl+Alt+H");
+        assert!(text.contains("作者：Chao0501"));
+        assert!(text.contains("版权归 Chao0501 所有"));
+        assert!(text.contains("Copyright © 2026 Chao0501"));
+        assert!(text.contains("MIT License"));
+        assert!(text.contains("https://github.com/Chao0501/Chaos_personal_repository"));
+        assert!(text.contains("Ctrl+Alt+H"));
+        assert!(text.contains("点「是」"));
+    }
 }
