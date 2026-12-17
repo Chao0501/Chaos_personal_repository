@@ -30,6 +30,8 @@ pub struct HostSettings {
     pub minimal: bool,
     pub pet: bool,
     pub island_hotkey_enabled: bool,
+    pub island_lyrics: bool,
+    pub music_page_visible: bool,
 }
 
 pub fn app_data_dir() -> PathBuf {
@@ -193,6 +195,10 @@ fn rewrite_host_settings_text(text: &str, saved_pet: bool) -> String {
 pub fn read_host_settings() -> Option<HostSettings> {
     let bytes = fs::read(host_settings_path()).ok()?;
     let text = String::from_utf8_lossy(&bytes);
+    Some(parse_host_settings(&text))
+}
+
+fn parse_host_settings(text: &str) -> HostSettings {
     let mut settings = HostSettings::default();
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else {
@@ -203,10 +209,14 @@ pub fn read_host_settings() -> Option<HostSettings> {
             "minimal" => settings.minimal = on,
             "pet" => settings.pet = on,
             "island_hotkey_enabled" => settings.island_hotkey_enabled = on,
+            "island_lyrics" => settings.island_lyrics = on,
+            "visible_pages" => {
+                settings.music_page_visible = value.trim().chars().next() == Some('1')
+            }
             _ => {}
         }
     }
-    Some(settings)
+    settings
 }
 
 #[cfg(test)]
@@ -236,20 +246,13 @@ mod tests {
 
     #[test]
     fn host_settings_parser_reads_only_relevant_keys() {
-        let text = "island_shape=notch\nminimal=0\npet=1\nisland_hotkey_enabled=1\n";
-        let mut s = HostSettings::default();
-        for line in text.lines() {
-            let (k, v) = line.split_once('=').unwrap();
-            let on = v.trim() == "1";
-            match k {
-                "minimal" => s.minimal = on,
-                "pet" => s.pet = on,
-                "island_hotkey_enabled" => s.island_hotkey_enabled = on,
-                _ => {}
-            }
-        }
+        let text = "island_shape=notch\nminimal=0\npet=1\nisland_hotkey_enabled=1\nisland_lyrics=1\nvisible_pages=100101111111\nprivate=secret\n";
+        let s = parse_host_settings(text);
         assert!(!s.minimal);
         assert!(s.pet);
         assert!(s.island_hotkey_enabled);
+        assert!(s.island_lyrics);
+        assert!(s.music_page_visible);
+        assert!(!parse_host_settings("visible_pages=0001\n").music_page_visible);
     }
 }
