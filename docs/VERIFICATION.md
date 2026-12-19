@@ -1,12 +1,14 @@
 # 验证记录
 
-验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2）。当前验证对象：仓库 `feat/helper-mvp` 分支的 **0.1.2**。
+验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2、0.1.3）。当前验证对象：仓库 `feat/helper-mvp` 分支的 **0.1.3**。
 
-0.1.2 发布 exe：`dist\island-hide-helper.exe`，219136 字节，SHA-256 `5B7D50216D8C386A60353450A31F93999339FBEF8FA771A95A5E3737C26101A4`。
+0.1.3 发布 exe：`dist\island-hide-helper.exe`，219136 字节，SHA-256 `241E0C2992F9C3FDBF2106F5B25ECAAAD6B678555AE87D546DEB8D4F2099017D`。
+
+0.1.2 发布 exe（上一版）：`dist\island-hide-helper.exe`，219136 字节，SHA-256 `5B7D50216D8C386A60353450A31F93999339FBEF8FA771A95A5E3737C26101A4`。
 
 0.1.0 备份：标签 `v0.1.0`（提交 `4f5b210`）；旧发布 exe 也另存为 `%LOCALAPPDATA%\DaozaiHideHelper\backups\island-hide-helper-v0.1.0-pre-msaa.exe`（SHA-256 `816760D77FF0933F0D6A2AF542F55282CA5F60EB53E84DF8F976001B549D4E92`）。
 
-0.1.1 发布 exe（上一版）：`dist\island-hide-helper.exe`（含作者信息版本的最终构建），212992 字节，SHA-256 `1A4596BD57C92BCC955538330144087D3DFFF3C7F2B52F6A02557B7580D02C71`。
+0.1.1 发布 exe：`dist\island-hide-helper.exe`（含作者信息版本的最终构建），212992 字节，SHA-256 `1A4596BD57C92BCC955538330144087D3DFFF3C7F2B52F6A02557B7580D02C71`。
 
 ## 环境与基线
 
@@ -29,9 +31,21 @@
 
 ## 自动测试
 
+0.1.3：`cargo test --locked`：**26 passed，0 failed**；新增 `about_message_does_not_request_an_icon_sound`，断言关于窗口的 MessageBox 不带图标标志；`cargo fmt --all --check` 与 `scripts/build.ps1` 均通过。
+
 0.1.2：`cargo test --locked`：**25 passed，0 failed**（新增 17 个 `shortcut_capture` 状态机测试 + 原有 8 个）；`cargo fmt --all --check` 通过。新增测试覆盖：Alt→Q 实时显示与锁定、松开不丢、只修饰键/只主键清空、Ctrl→Alt→Shift 顺序、多主键最后按下生效、修饰键补按、重复 keydown、Esc 两段取消语义、失焦保留/丢弃、F12/Alt+F4 拒绝、Space/F1–F11/Ctrl+F4 允许等。
 
 0.1.1 时：`cargo test --locked` 为 8 passed；覆盖快捷键解析、岛仔设置解析、隐藏恢复设置重写、日志轮转、关于文本。
+
+## 0.1.3 的实测结果
+
+问题来自用户录屏 `屏幕录制 2026-12-19 143625.mp4`（11.99 s）：约 3.4 s 开始出现一段约 1.2 s 的提示音，3.5 s 画面出现「关于岛仔隐藏助手」窗口。
+
+- 从录屏抽出的单声道音频包络与 `C:\Windows\Media\Windows Background.wav` 一致（例如 0.1 s RMS 依次约 0.063/0.072/0.070/0.060/0.042…，该 wav 为 0.051/0.072/0.068/0.066/0.046…）；用户注册表 `HKCU\AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current` 正指向这个 wav。
+- 原因：`show_about` 原 flags 为 `MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2`，`MB_ICONINFORMATION` 使 Windows 播放 SystemAsterisk 提示音。该图标自 0.1.1 加入「关于」窗口时就有，不是 0.1.2 快捷键录制引入的。
+- 修复：新增 `ABOUT_MESSAGE_FLAGS = MB_YESNO | MB_DEFBUTTON2`，`show_about` 改用它；删除不再使用的 `MB_ICONINFORMATION` 定义；新增 `about_message_does_not_request_an_icon_sound` 单测（断言 MessageBox 图标位 `0xF0` 为 0）。
+- 验证：实际通过托盘菜单打开 0.1.3 的关于窗口，标题/正文显示 `岛仔隐藏助手 0.1.3`，按钮仍为「是(&Y)」「否(&N)」、默认按钮为「否」，正文和链接未变；截图确认原来的信息图标已经消失；点「否」后窗口关闭、岛仔状态不变。
+- 本机没有 Stereo Mix，未用音频回环再录一次静音；由于 About 已不带任何 MessageBox 图标标志，按 Windows 的消息框图标提示音机制不会再播放。其他带 `MB_ICONWARNING` 的提示框未改，仍会响。
 
 ## 0.1.2 的实测结果
 
@@ -152,6 +166,7 @@
 - 未实际打开中文输入法并观察候选窗；文本框已设为只读、并吞掉 `WM_CHAR`，代码路径上不会接受逐字文本。
 - 关闭设置窗口时恢复旧热键失败（旧键在窗口打开期间被其他程序抢注）的分支未实测；代码会弹窗提示并写日志。
 - 设置窗口从打开到关闭期间旧全局热键一直暂停，不会因为失焦而提前恢复；这是为了保证再次按旧组合时可以录制。
+- （0.1.3）About 的静音没有用音频回环直接复录，只通过去掉图标标志与单测断言、窗口截图验证；其他带图标的警告/错误消息框仍会播放系统提示音。
 
 ## 已知风险
 
