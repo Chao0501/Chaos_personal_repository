@@ -1,14 +1,18 @@
 # 验证记录
 
-验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2、0.1.3）。当前验证对象：仓库 `feat/helper-mvp` 分支的 **0.1.3**。
+验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2、0.1.3、0.1.4）。当前验证对象：仓库 `feat/helper-mvp` 分支的 **0.1.4**。
 
-0.1.3 发布 exe：`dist\island-hide-helper.exe`，219136 字节，SHA-256 `241E0C2992F9C3FDBF2106F5B25ECAAAD6B678555AE87D546DEB8D4F2099017D`。
+> 0.1.4 起项目由「岛仔隐藏助手 / island-hide-helper」更名为「快捷显隐 / quick-island-toggle」；文内旧版本的哈希与提交仍为当时实际值，旧版本文件名仍写作旧名；当前名称为「快捷显隐」。
 
-0.1.2 发布 exe（上一版）：`dist\island-hide-helper.exe`，219136 字节，SHA-256 `5B7D50216D8C386A60353450A31F93999339FBEF8FA771A95A5E3737C26101A4`。
+0.1.4 发布 exe：`dist\quick-island-toggle.exe`，220160 字节，SHA-256 `E69A0FE9A4D6EFAEE83ABB52C9DEC2E79A0B2418266F7C66DEF8EFFAFF1F3D6C`。
 
-0.1.0 备份：标签 `v0.1.0`（提交 `4f5b210`）；旧发布 exe 也另存为 `%LOCALAPPDATA%\DaozaiHideHelper\backups\island-hide-helper-v0.1.0-pre-msaa.exe`（SHA-256 `816760D77FF0933F0D6A2AF542F55282CA5F60EB53E84DF8F976001B549D4E92`）。
+0.1.3 发布 exe（更名前文件名 `island-hide-helper.exe`）：219136 字节，SHA-256 `241E0C2992F9C3FDBF2106F5B25ECAAAD6B678555AE87D546DEB8D4F2099017D`。
 
-0.1.1 发布 exe：`dist\island-hide-helper.exe`（含作者信息版本的最终构建），212992 字节，SHA-256 `1A4596BD57C92BCC955538330144087D3DFFF3C7F2B52F6A02557B7580D02C71`。
+0.1.2 发布 exe（更名前文件名 `island-hide-helper.exe`）：219136 字节，SHA-256 `5B7D50216D8C386A60353450A31F93999339FBEF8FA771A95A5E3737C26101A4`。
+
+0.1.1 发布 exe（更名前文件名 `island-hide-helper.exe`）：212992 字节，SHA-256 `1A4596BD57C92BCC955538330144087D3DFFF3C7F2B52F6A02557B7580D02C71`。
+
+0.1.0 备份：标签 `v0.1.0`（提交 `4f5b210`）；旧发布 exe 也另存为 `%LOCALAPPDATA%\quick-island-toggle\backups\quick-island-toggle-v0.1.0-pre-msaa.exe`（SHA-256 `816760D77FF0933F0D6A2AF542F55282CA5F60EB53E84DF8F976001B549D4E92`）。
 
 ## 环境与基线
 
@@ -16,7 +20,7 @@
 - 岛仔 0.6.77；Rust 1.100.1 / cargo 1.100.1 / MSVC + Windows SDK。
 - 测试时实际使用的助手快捷键：`Alt+Q`（用户当前 config.ini；仓库默认仍是 `Ctrl+Alt+H`）。
 - 测试前设置：`minimal=0`、`pet=0`、`island_lyrics=1`、`island_hotkey_enabled=1`、`island_hotkey=Ctrl+Shift+F11`、`visible_pages=100101111111`、`dock=top`、`island_shape=notch`、`island_size=140`。
-- 设置备份：`%LOCALAPPDATA%\DaozaiHideHelper\backups\settings-before-msaa-20261217-214539.txt`（SHA-256 `29D6C128D67D37260DB1C9746AC6B947AC67636BB292DB997435F2197E7A356E`）。全部测试结束后 `settings.txt` 的 SHA-256 与备份完全一致，`state.ini` 不存在，`hotkey=Alt+Q` 未变。
+- 设置备份：`%LOCALAPPDATA%\quick-island-toggle\backups\settings-before-msaa-20261217-214539.txt`（SHA-256 `29D6C128D67D37260DB1C9746AC6B947AC67636BB292DB997435F2197E7A356E`）。全部测试结束后 `settings.txt` 的 SHA-256 与备份完全一致，`state.ini` 不存在，`hotkey=Alt+Q` 未变。
 
 说明：测试中重新启动过岛仔，窗口宽度会随后台数据和封面状态在约 800–947 之间变化；下面的区域尺寸是外部探针用 `GetWindowRgn` / `GetRgnBox` 读到的值，单位为其 DPI 虚拟化坐标。
 
@@ -31,20 +35,33 @@
 
 ## 自动测试
 
+0.1.4：`cargo test --locked`：**27 passed，0 failed**（新增 `migrates_legacy_data_root_once`，覆盖旧数据目录迁移）；`cargo fmt --all --check` 与 `scripts/build.ps1` 通过。
+
 0.1.3：`cargo test --locked`：**26 passed，0 failed**；新增 `about_message_does_not_request_an_icon_sound`，断言关于窗口的 MessageBox 不带图标标志；`cargo fmt --all --check` 与 `scripts/build.ps1` 均通过。
 
 0.1.2：`cargo test --locked`：**25 passed，0 failed**（新增 17 个 `shortcut_capture` 状态机测试 + 原有 8 个）；`cargo fmt --all --check` 通过。新增测试覆盖：Alt→Q 实时显示与锁定、松开不丢、只修饰键/只主键清空、Ctrl→Alt→Shift 顺序、多主键最后按下生效、修饰键补按、重复 keydown、Esc 两段取消语义、失焦保留/丢弃、F12/Alt+F4 拒绝、Space/F1–F11/Ctrl+F4 允许等。
 
 0.1.1 时：`cargo test --locked` 为 8 passed；覆盖快捷键解析、岛仔设置解析、隐藏恢复设置重写、日志轮转、关于文本。
 
+## 0.1.4 的实测结果
+
+本次更名依据用户提供的 `Renly1994/xiaotang-daozai-plugins/docs/official-style.md`「名称」规则：2–6 个中文字、说清功能、不带「岛仔」前缀和「助手」后缀，英文短名用小写英文和连字符。最终采用中文名 **快捷显隐**、英文短名 **quick-island-toggle**（不使用仅限官方插件的 `daozai.` 前缀）。
+
+- **GitHub 仓库**：`Chao0501/Chaos_personal_repository` → `Chao0501/quick-island-toggle`（API 返回 `full_name=Chao0501/quick-island-toggle`，`default_branch=main`）。旧仓库地址与旧 release 地址均返回 **301** 跳转到新地址；本地 `origin` 已改为 `https://github.com/Chao0501/quick-island-toggle.git`。
+- **本地目录**：`D:\GitHub tools\Daozai\Chaos_personal_repository` → `D:\GitHub tools\Daozai\quick-island-toggle`。旧目录曾被运行中的 `daozai.exe` 作为 cwd 持有；从 `D:\GitHub tools\Daozai` 重启岛仔（设置哈希仍为 `29D6…356E`）释放后改名成功。
+- **统一命名**：tracked 文本全局替换 `island-hide-helper` / `岛仔隐藏助手` / `Chaos_personal_repository` / `DaozaiHideHelper`；Cargo 包与可执行文件为 `quick-island-toggle` 0.1.4；窗口标题 `快捷显隐`、设置标题 `快捷显隐 · 设置`、关于标题 `关于快捷显隐`、关于正文 `快捷显隐 0.1.4`、README 标题 `# 快捷显隐`、仓库链接均指向新仓库。
+- **数据目录迁移**：0.1.4 首次启动自动把 `%APPDATA%\DaozaiHideHelper`、`%LOCALAPPDATA%\DaozaiHideHelper` 移到 `quick-island-toggle` 路径。日志记录 `data dir migration: APPDATA: ...DaozaiHideHelper -> ...quick-island-toggle` 与 LOCALAPPDATA 对应行；旧目录已不存在，新目录保留 `config.ini`（`hotkey=Alt+Q`）和原日志/备份。
+- **改名后冒烟**：`cargo test --locked` 27 passed；设置窗口实际标题为 `快捷显隐 · 设置`，Alt 录入/Alt+Q 锁定/Esc 关闭仍正常；关于窗口标题 `关于快捷显隐`、正文版本 `快捷显隐 0.1.4`、GitHub 链接为新 URL，点「否」正常关闭；Alt+Q 隐藏（100×24）/显示（839×45）正常。0.1.3 的旧 exe/zip 已另存到 `%LOCALAPPDATA%\quick-island-toggle\backups\quick-island-toggle-v0.1.3-pre-rename*`。
+- **0.1.4 发布**：GitHub Release `v0.1.4` 为 Latest；附件 `quick-island-toggle.exe`（220160 字节，SHA-256 `E69A0F…3D6C`）、`quick-island-toggle-v0.1.4-windows-x64.zip`、`SHA256SUMS.txt`（与 GitHub 自动源码包合计 Assets 5）；下载后 SHA-256 与 `SHA256SUMS.txt` 一致。
+
 ## 0.1.3 的实测结果
 
-问题来自用户录屏 `屏幕录制 2026-12-19 143625.mp4`（11.99 s）：约 3.4 s 开始出现一段约 1.2 s 的提示音，3.5 s 画面出现「关于岛仔隐藏助手」窗口。
+问题来自用户录屏 `屏幕录制 2026-12-19 143625.mp4`（11.99 s）：约 3.4 s 开始出现一段约 1.2 s 的提示音，3.5 s 画面出现「关于快捷显隐」窗口。
 
 - 从录屏抽出的单声道音频包络与 `C:\Windows\Media\Windows Background.wav` 一致（例如 0.1 s RMS 依次约 0.063/0.072/0.070/0.060/0.042…，该 wav 为 0.051/0.072/0.068/0.066/0.046…）；用户注册表 `HKCU\AppEvents\Schemes\Apps\.Default\SystemAsterisk\.Current` 正指向这个 wav。
 - 原因：`show_about` 原 flags 为 `MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2`，`MB_ICONINFORMATION` 使 Windows 播放 SystemAsterisk 提示音。该图标自 0.1.1 加入「关于」窗口时就有，不是 0.1.2 快捷键录制引入的。
 - 修复：新增 `ABOUT_MESSAGE_FLAGS = MB_YESNO | MB_DEFBUTTON2`，`show_about` 改用它；删除不再使用的 `MB_ICONINFORMATION` 定义；新增 `about_message_does_not_request_an_icon_sound` 单测（断言 MessageBox 图标位 `0xF0` 为 0）。
-- 验证：实际通过托盘菜单打开 0.1.3 的关于窗口，标题/正文显示 `岛仔隐藏助手 0.1.3`，按钮仍为「是(&Y)」「否(&N)」、默认按钮为「否」，正文和链接未变；截图确认原来的信息图标已经消失；点「否」后窗口关闭、岛仔状态不变。
+- 验证：实际通过托盘菜单打开 0.1.3 的关于窗口，标题/正文显示 `快捷显隐 0.1.3`，按钮仍为「是(&Y)」「否(&N)」、默认按钮为「否」，正文和链接未变；截图确认原来的信息图标已经消失；点「否」后窗口关闭、岛仔状态不变。
 - 本机没有 Stereo Mix，未用音频回环再录一次静音；由于 About 已不带任何 MessageBox 图标标志，按 Windows 的消息框图标提示音机制不会再播放。其他带 `MB_ICONWARNING` 的提示框未改，仍会响。
 
 ## 0.1.2 的实测结果
@@ -146,9 +163,9 @@
 ### 7. 关于…：作者、版权与仓库链接
 
 - 实际通过助手托盘菜单（`WM_APP+1` + `WM_RBUTTONUP` 打开 `#32768`，MSAA 选中「关于…」）打开关于对话框。菜单无崩溃；helper 菜单子项为：隐藏岛仔 / 设置快捷键… / 关于… / 打开日志文件夹 / 分隔符 / 退出。
-- 弹出 `#32770` 对话框，标题「关于岛仔隐藏助手」。读取到的正文包含：`作者：Chao0501`、`版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）`、`许可证：MIT License`、`GitHub 仓库：https://github.com/Chao0501/Chaos_personal_repository`。
+- 弹出 `#32770` 对话框，标题「关于快捷显隐」。读取到的正文包含：`作者：Chao0501`、`版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）`、`许可证：MIT License`、`GitHub 仓库：https://github.com/Chao0501/quick-island-toggle`。
 - 对话框按钮为「是(&Y)」「否(&N)」，默认按钮是「否」。点「否」后对话框关闭，助手继续运行，岛仔状态与设置未变。
-- 第二次打开并点「是」：日志 `open project URL: https://github.com/Chao0501/Chaos_personal_repository ok=true`，Edge 打开该仓库页面。打开后因为 `browser_minimal=1` 且浏览器窗口遮住岛，岛仔按它自己的自动避让显示为 100×24；此时 settings 仍为 `minimal=0 pet=0`，不是助手的隐藏状态。
+- 第二次打开并点「是」：日志 `open project URL: https://github.com/Chao0501/quick-island-toggle ok=true`，Edge 打开该仓库页面。打开后因为 `browser_minimal=1` 且浏览器窗口遮住岛，岛仔按它自己的自动避让显示为 100×24；此时 settings 仍为 `minimal=0 pet=0`，不是助手的隐藏状态。
 - 单元测试 `about_text_has_author_copyright_and_repo_link` 通过（断言作者、版权、MIT、仓库 URL 和提示语）。
 
 ## 未覆盖 / 边界

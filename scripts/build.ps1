@@ -17,11 +17,11 @@ try {
 
     $dist = Join-Path $root 'dist'
     New-Item -ItemType Directory -Force -Path $dist | Out-Null
-    $exe = Join-Path $root 'target\release\island-hide-helper.exe'
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $dist 'island-hide-helper.exe') -Force
+    $exe = Join-Path $root 'target\release\quick-island-toggle.exe'
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $dist 'quick-island-toggle.exe') -Force
     Write-Host ''
-    Write-Host ('Built: ' + (Join-Path $dist 'island-hide-helper.exe'))
-    Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dist 'island-hide-helper.exe') | Format-List
+    Write-Host ('Built: ' + (Join-Path $dist 'quick-island-toggle.exe'))
+    Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $dist 'quick-island-toggle.exe') | Format-List
 } finally {
     Pop-Location
 }

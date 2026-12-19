@@ -1,9 +1,10 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::hotkey::Hotkey;
 
-pub const APP_DIR_NAME: &str = "DaozaiHideHelper";
+pub const APP_DIR_NAME: &str = "quick-island-toggle";
+const LEGACY_APP_DIR_NAME: &str = "DaozaiHideHelper";
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+H";
 
 #[derive(Clone, Debug)]
@@ -40,6 +41,37 @@ pub fn app_data_dir() -> PathBuf {
 
 pub fn local_app_data_dir() -> PathBuf {
     base_dir("LOCALAPPDATA")
+}
+
+/// One-time move of the `%APPDATA%` / `%LOCALAPPDATA%` folders left by the old
+/// project name. Returns messages for the startup log; empty when there is nothing to do.
+pub fn migrate_legacy_data_dirs() -> Vec<String> {
+    let mut notes = Vec::new();
+    for env_name in ["APPDATA", "LOCALAPPDATA"] {
+        let Some(root) = std::env::var_os(env_name) else {
+            continue;
+        };
+        if let Some(note) = migrate_legacy_root(Path::new(&root)) {
+            notes.push(format!("{env_name}: {note}"));
+        }
+    }
+    notes
+}
+
+fn migrate_legacy_root(root: &Path) -> Option<String> {
+    let old = root.join(LEGACY_APP_DIR_NAME);
+    let new = root.join(APP_DIR_NAME);
+    if !old.is_dir() || new.exists() {
+        return None;
+    }
+    match fs::rename(&old, &new) {
+        Ok(()) => Some(format!("{} -> {}", old.display(), new.display())),
+        Err(error) => Some(format!(
+            "rename {} -> {} failed: {error}",
+            old.display(),
+            new.display()
+        )),
+    }
 }
 
 fn base_dir(env_name: &str) -> PathBuf {
@@ -254,5 +286,24 @@ mod tests {
         assert!(s.island_lyrics);
         assert!(s.music_page_visible);
         assert!(!parse_host_settings("visible_pages=0001\n").music_page_visible);
+    }
+
+    #[test]
+    fn migrates_legacy_data_root_once() {
+        let root = std::env::temp_dir().join(format!("qit-migrate-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let old = root.join(LEGACY_APP_DIR_NAME);
+        fs::create_dir_all(&old).unwrap();
+        fs::write(old.join("config.ini"), "hotkey=Alt+Q\n").unwrap();
+
+        let note = migrate_legacy_root(&root).expect("legacy dir should be migrated");
+        assert!(note.contains("quick-island-toggle"));
+        assert!(!old.exists());
+        assert_eq!(
+            fs::read_to_string(root.join(APP_DIR_NAME).join("config.ini")).unwrap(),
+            "hotkey=Alt+Q\n"
+        );
+        assert!(migrate_legacy_root(&root).is_none());
+        let _ = fs::remove_dir_all(&root);
     }
 }
