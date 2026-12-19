@@ -202,7 +202,6 @@ pub const MOD_NOREPEAT: u32 = 0x4000;
 pub const MB_OK: u32 = 0x00000000;
 pub const MB_YESNO: u32 = 0x00000004;
 pub const MB_DEFBUTTON2: u32 = 0x00000100;
-pub const MB_ICONINFORMATION: u32 = 0x00000040;
 pub const MB_ICONWARNING: u32 = 0x00000030;
 pub const MB_ICONERROR: u32 = 0x00000010;
 pub const MB_TOPMOST: u32 = 0x00040000;

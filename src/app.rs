@@ -218,6 +218,10 @@ fn show_message(owner: HWND, title: &str, text: &str, flags: u32) -> i32 {
 
 const PROJECT_URL: &str = env!("CARGO_PKG_REPOSITORY");
 
+// Keep the About box silent: Windows plays the SystemAsterisk sound whenever a
+// message box is created with an icon (MB_ICONINFORMATION / MB_ICONASTERISK).
+const ABOUT_MESSAGE_FLAGS: u32 = MB_YESNO | MB_DEFBUTTON2;
+
 fn about_text(hotkey: &str) -> String {
     format!(
         "岛仔隐藏助手 {APP_VERSION}\n\n作者：Chao0501\n版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）。\n许可证：MIT License\n\nGitHub 仓库：\n{PROJECT_URL}\n\n点「是」在浏览器中打开 GitHub 仓库，点「否」只关闭本窗口。\n\n它用 {hotkey} 在「显示」和「隐藏」之间切换。一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
@@ -438,12 +442,7 @@ impl App {
 
     fn show_about(&self) {
         let text = about_text(&self.config.hotkey.display());
-        let answer = show_message(
-            self.hwnd,
-            "关于岛仔隐藏助手",
-            &text,
-            MB_YESNO | MB_ICONINFORMATION | MB_DEFBUTTON2,
-        );
+        let answer = show_message(self.hwnd, "关于岛仔隐藏助手", &text, ABOUT_MESSAGE_FLAGS);
         if answer == IDYES {
             unsafe {
                 let operation = wide("open");
@@ -1715,5 +1714,14 @@ mod tests {
         assert!(text.contains("https://github.com/Chao0501/Chaos_personal_repository"));
         assert!(text.contains("Ctrl+Alt+H"));
         assert!(text.contains("点「是」"));
+    }
+
+    #[test]
+    fn about_message_does_not_request_an_icon_sound() {
+        // Message-box icon flags occupy the low nibble of the second byte; any of
+        // them makes Windows play a sound (MB_ICONINFORMATION -> SystemAsterisk).
+        assert_eq!(ABOUT_MESSAGE_FLAGS & 0xF0, 0);
+        assert_ne!(ABOUT_MESSAGE_FLAGS & MB_YESNO, 0);
+        assert_ne!(ABOUT_MESSAGE_FLAGS & MB_DEFBUTTON2, 0);
     }
 }
