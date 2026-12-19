@@ -11,6 +11,7 @@ use crate::config::{self, Config, SavedState};
 use crate::daozai::{self, HostFlag, IslandState};
 use crate::hotkey::Hotkey;
 use crate::logging;
+use crate::shortcut_capture::{self, ShortcutCapture};
 use crate::win32::*;
 
 pub const MAIN_CLASS: &str = "DaozaiHideHelper.Window";
@@ -27,6 +28,7 @@ const TRAY_UID: u32 = 1;
 const HOTKEY_IDS: [i32; 2] = [0x4D48, 0x4D49];
 
 const ID_HOTKEY_EDIT: i32 = 101;
+const ID_HOTKEY_HINT: i32 = 102;
 const IDOK: u32 = 1;
 const IDCANCEL: u32 = 2;
 
@@ -296,6 +298,9 @@ struct App {
     host_pid: u32,
     host_missing_ticks: u32,
     settings_hwnd: HWND,
+    settings_active_last: bool,
+    settings_hotkey_suspended: bool,
+    shortcut_capture: Option<ShortcutCapture>,
     tray_added: bool,
     quit_requested: bool,
     icon: HICON,
@@ -317,6 +322,9 @@ impl App {
             host_pid: 0,
             host_missing_ticks: 0,
             settings_hwnd: null_mut(),
+            settings_active_last: false,
+            settings_hotkey_suspended: false,
+            shortcut_capture: None,
             tray_added: false,
             quit_requested: false,
             icon,
@@ -850,6 +858,171 @@ impl App {
         }
     }
 
+    fn refresh_shortcut_capture_ui(&self) {
+        let Some(capture) = self.shortcut_capture.as_ref() else {
+            return;
+        };
+        if self.settings_hwnd.is_null() {
+            return;
+        }
+        unsafe {
+            if let Some(edit) = non_null(GetDlgItem(self.settings_hwnd, ID_HOTKEY_EDIT)) {
+                let text = wide(capture.text());
+                let _ = SetWindowTextW(edit, text.as_ptr());
+            }
+            if let Some(hint) = non_null(GetDlgItem(self.settings_hwnd, ID_HOTKEY_HINT)) {
+                let text = wide(capture.hint());
+                let _ = SetWindowTextW(hint, text.as_ptr());
+            }
+        }
+    }
+
+    /// Returns true when the key message was consumed by shortcut recording.
+    fn handle_shortcut_capture_message(&mut self, msg: &MSG) -> bool {
+        if self.settings_hwnd.is_null() || self.shortcut_capture.is_none() {
+            return false;
+        }
+        let edit = unsafe { GetDlgItem(self.settings_hwnd, ID_HOTKEY_EDIT) };
+        if edit.is_null() {
+            return false;
+        }
+        let is_down = msg.message == WM_KEYDOWN || msg.message == WM_SYSKEYDOWN;
+        let is_up = msg.message == WM_KEYUP || msg.message == WM_SYSKEYUP;
+        if msg.message == WM_CHAR {
+            // The edit is read-only, but swallow characters as well so IME composition
+            // cannot put literal text into the recorder field.
+            return unsafe { GetFocus() == edit && GetForegroundWindow() == self.settings_hwnd };
+        }
+        if !is_down && !is_up {
+            return false;
+        }
+        if unsafe { GetFocus() != edit || GetForegroundWindow() != self.settings_hwnd } {
+            return false;
+        }
+
+        let vk = (msg.w_param & 0xffff) as u16;
+        if is_down {
+            if vk == VK_ESCAPE as u16 {
+                let consumed = self.shortcut_capture.as_mut().unwrap().on_escape();
+                if consumed {
+                    self.refresh_shortcut_capture_ui();
+                }
+                return consumed;
+            }
+            if vk == VK_RETURN as u16 {
+                if self.shortcut_capture.as_ref().unwrap().has_keys_down() {
+                    self.shortcut_capture.as_mut().unwrap().note_release_first();
+                    self.refresh_shortcut_capture_ui();
+                    return true;
+                }
+                return false;
+            }
+            if vk == VK_TAB as u16 {
+                // Tab leaves the edit for another dialog control. Keep a completed
+                // combination, but discard an unfinished one just like a focus loss.
+                if self.shortcut_capture.as_mut().unwrap().on_focus_lost() {
+                    self.refresh_shortcut_capture_ui();
+                }
+                return false;
+            }
+            self.shortcut_capture.as_mut().unwrap().on_key_down(vk);
+            self.refresh_shortcut_capture_ui();
+            return true;
+        }
+
+        self.shortcut_capture.as_mut().unwrap().on_key_up(vk);
+        self.refresh_shortcut_capture_ui();
+        true
+    }
+
+    fn after_settings_capture_focus_check(&mut self) {
+        if self.settings_hwnd.is_null() || self.shortcut_capture.is_none() {
+            return;
+        }
+        let edit = unsafe { GetDlgItem(self.settings_hwnd, ID_HOTKEY_EDIT) };
+        let active = unsafe { GetForegroundWindow() == self.settings_hwnd };
+        let was_active = self.settings_active_last;
+        self.settings_active_last = active;
+        if !active {
+            let changed = self.shortcut_capture.as_mut().unwrap().on_focus_lost();
+            if changed {
+                self.refresh_shortcut_capture_ui();
+            }
+            return;
+        }
+        if !was_active {
+            // Coming back from another application: restore focus to the recorder so
+            // the next key press starts a fresh round without an extra click.
+            if !edit.is_null() {
+                let _ = unsafe { SetFocus(edit) };
+            }
+        }
+    }
+
+    fn suspend_hotkey_for_settings(&mut self) -> bool {
+        if self.settings_hotkey_suspended {
+            return true;
+        }
+        if self.hotkey_id != 0 {
+            let id = self.hotkey_id;
+            let ok = unsafe { UnregisterHotKey(self.hwnd, id) };
+            if ok == 0 {
+                let error = unsafe { GetLastError() };
+                logging::log(&format!(
+                    "settings: failed to suspend global hotkey id={id}: error={error}"
+                ));
+                return false;
+            }
+            self.hotkey_id = 0;
+            logging::log(&format!(
+                "settings: suspended global hotkey id={id} while dialog is open"
+            ));
+        } else {
+            logging::log("settings: no active global hotkey to suspend");
+        }
+        self.settings_hotkey_suspended = true;
+        true
+    }
+
+    fn resume_hotkey_after_settings(&mut self) {
+        if !self.settings_hotkey_suspended {
+            return;
+        }
+        self.settings_hotkey_suspended = false;
+        if self.hotkey_id != 0 {
+            return;
+        }
+        let hotkey = self.config.hotkey;
+        let mut last_error = 0u32;
+        for id in HOTKEY_IDS {
+            let ok =
+                unsafe { RegisterHotKey(self.hwnd, id, hotkey.register_modifiers(), hotkey.vk()) };
+            if ok != 0 {
+                self.hotkey_id = id;
+                logging::log(&format!(
+                    "settings: restored global hotkey {} id={}",
+                    hotkey.display(),
+                    id
+                ));
+                return;
+            }
+            last_error = unsafe { GetLastError() };
+        }
+        logging::log(&format!(
+            "settings: failed to restore original hotkey {}: error={last_error}",
+            hotkey.display()
+        ));
+        show_message(
+            self.hwnd,
+            "恢复原快捷键失败",
+            &format!(
+                "关闭设置窗口时，原快捷键 {} 无法重新注册（错误 {last_error}），可能已被其他程序占用。\n\n请从托盘菜单重新打开「设置快捷键…」设置一个可用组合。",
+                hotkey.display()
+            ),
+            MB_OK | MB_ICONWARNING,
+        );
+    }
+
     fn open_settings(&mut self) {
         unsafe {
             if !self.settings_hwnd.is_null() {
@@ -865,7 +1038,7 @@ impl App {
             let class = wide(SETTINGS_CLASS);
             let title = wide(SETTINGS_TITLE);
             let width = 468i32;
-            let height = 272i32;
+            let height = 288i32;
             let screen_w = GetSystemMetrics(SM_CXSCREEN).max(640);
             let screen_h = GetSystemMetrics(SM_CYSCREEN).max(480);
             let x = (screen_w - width) / 2;
@@ -919,7 +1092,7 @@ impl App {
                 instance,
                 "EDIT",
                 "",
-                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL,
+                WS_CHILD | WS_VISIBLE | WS_TABSTOP | WS_BORDER | ES_AUTOHSCROLL | ES_READONLY,
                 field_x,
                 44,
                 field_w,
@@ -931,13 +1104,13 @@ impl App {
                 hwnd,
                 instance,
                 "STATIC",
-                "格式示例：Ctrl+Alt+H。支持字母、数字、空格和 F1–F12。\r\n修改后立即生效；若组合键已被占用，会提示并保留原快捷键。",
+                shortcut_capture::HINT_READY,
                 WS_CHILD | WS_VISIBLE,
                 field_x,
                 76,
                 field_w,
-                48,
-                0,
+                64,
+                ID_HOTKEY_HINT,
                 font,
             );
             let save = create_child(
@@ -968,14 +1141,15 @@ impl App {
             );
             let _ = (label, hint, save, cancel);
 
+            self.shortcut_capture = Some(ShortcutCapture::new(self.config.hotkey));
+            self.suspend_hotkey_for_settings();
+            self.refresh_shortcut_capture_ui();
+
             let _ = ShowWindow(hwnd, SW_SHOW);
             let _ = UpdateWindow(hwnd);
-            let hotkey = wide(&self.config.hotkey.display());
-            let _ = SetWindowTextW(edit, hotkey.as_ptr());
             let _ = SendMessageW(edit, 0x00C5, 100, 0); // EM_SETLIMITTEXT
             let _ = daozai::restore_foreground(hwnd);
             let _ = SetFocus(edit);
-            let _ = SendMessageW(edit, EM_SETSEL, 0, -1);
             logging::log("settings window opened");
         }
     }
@@ -984,10 +1158,15 @@ impl App {
         if !self.settings_hwnd.is_null() {
             let hwnd = self.settings_hwnd;
             self.settings_hwnd = null_mut();
+            self.settings_active_last = false;
+            self.shortcut_capture = None;
             unsafe {
                 let _ = DestroyWindow(hwnd);
             }
             logging::log("settings window closed");
+        }
+        if self.settings_hotkey_suspended {
+            self.resume_hotkey_after_settings();
         }
     }
 
@@ -995,6 +1174,20 @@ impl App {
         unsafe {
             let settings = self.settings_hwnd;
             if settings.is_null() {
+                return;
+            }
+            if self
+                .shortcut_capture
+                .as_ref()
+                .is_some_and(|capture| capture.has_keys_down())
+            {
+                if let Some(capture) = self.shortcut_capture.as_mut() {
+                    capture.note_release_first();
+                }
+                self.refresh_shortcut_capture_ui();
+                if let Some(edit) = non_null(GetDlgItem(settings, ID_HOTKEY_EDIT)) {
+                    let _ = SetFocus(edit);
+                }
                 return;
             }
             let edit = GetDlgItem(settings, ID_HOTKEY_EDIT);
@@ -1007,11 +1200,10 @@ impl App {
                 show_message(
                     settings,
                     "快捷键格式无效",
-                    "请输入有效的组合键，例如 Ctrl+Alt+H。\n至少要有 Ctrl、Alt、Shift 之一，再加一个字母、数字、空格或 F1–F12。",
+                    "请先按住有效的组合键，再点「保存」。\n至少要有 Ctrl、Alt、Shift 之一，再加一个字母、数字、空格或 F1–F11。",
                     MB_OK | MB_ICONWARNING,
                 );
                 let _ = SetFocus(edit);
-                let _ = SendMessageW(edit, EM_SETSEL, 0, -1);
                 return;
             };
 
@@ -1020,12 +1212,16 @@ impl App {
                 return;
             }
 
-            let old_id = self.hotkey_id;
-            let new_id = if old_id == HOTKEY_IDS[0] {
-                HOTKEY_IDS[1]
-            } else {
-                HOTKEY_IDS[0]
-            };
+            if !self.settings_hotkey_suspended && !self.suspend_hotkey_for_settings() {
+                show_message(
+                    settings,
+                    "无法切换快捷键",
+                    "无法暂停当前全局快捷键，原设置保持不变，请稍后重试。",
+                    MB_OK | MB_ICONWARNING,
+                );
+                return;
+            }
+            let new_id = HOTKEY_IDS[0];
             if RegisterHotKey(
                 self.hwnd,
                 new_id,
@@ -1034,11 +1230,15 @@ impl App {
             ) == 0
             {
                 let error = GetLastError();
+                logging::log(&format!(
+                    "settings: RegisterHotKey new hotkey {} failed: error={error}",
+                    new_hotkey.display()
+                ));
                 show_message(
                     settings,
                     "无法注册快捷键",
                     &format!(
-                        "快捷键 {} 无法注册（错误 {}），可能已被其他程序占用。\n原快捷键 {} 仍然有效。",
+                        "快捷键 {} 无法注册（错误 {}），可能已被其他程序占用。\n原快捷键 {} 没有被替换；关闭或取消设置窗口后会恢复。",
                         new_hotkey.display(),
                         error,
                         self.config.hotkey.display()
@@ -1046,21 +1246,10 @@ impl App {
                     MB_OK | MB_ICONWARNING,
                 );
                 let _ = SetFocus(edit);
-                let _ = SendMessageW(edit, EM_SETSEL, 0, -1);
-                return;
-            }
-            if old_id != 0 && UnregisterHotKey(self.hwnd, old_id) == 0 {
-                let error = GetLastError();
-                let _ = UnregisterHotKey(self.hwnd, new_id);
-                show_message(
-                    settings,
-                    "无法切换快捷键",
-                    &format!("无法释放原快捷键（错误 {error}），原设置保持不变。"),
-                    MB_OK | MB_ICONWARNING,
-                );
                 return;
             }
             self.hotkey_id = new_id;
+            self.settings_hotkey_suspended = false;
             self.config.hotkey = new_hotkey;
             logging::log(&format!("hotkey changed to {}", new_hotkey.display()));
             if let Err(error) = config::save_config(&self.config) {
@@ -1393,12 +1582,20 @@ fn message_loop(app: &mut App) {
             continue;
         }
         if !app.settings_hwnd.is_null() {
+            if app.handle_shortcut_capture_message(&msg) {
+                app.drain_events();
+                if app.quit_requested {
+                    break;
+                }
+                continue;
+            }
             let handled = unsafe { IsDialogMessageW(app.settings_hwnd, &mut msg) };
             if handled != 0 {
                 app.drain_events();
                 if app.quit_requested {
                     break;
                 }
+                app.after_settings_capture_focus_check();
                 continue;
             }
         }
@@ -1410,6 +1607,7 @@ fn message_loop(app: &mut App) {
         if app.quit_requested {
             break;
         }
+        app.after_settings_capture_focus_check();
     }
 }
 

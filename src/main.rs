@@ -5,6 +5,7 @@ mod config;
 mod daozai;
 mod hotkey;
 mod logging;
+mod shortcut_capture;
 mod win32;
 
 fn main() {

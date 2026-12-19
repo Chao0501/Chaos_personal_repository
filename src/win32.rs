@@ -136,6 +136,9 @@ pub const WM_TIMER: u32 = 0x0113;
 pub const WM_SETFONT: u32 = 0x0030;
 pub const WM_KEYDOWN: u32 = 0x0100;
 pub const WM_KEYUP: u32 = 0x0101;
+pub const WM_CHAR: u32 = 0x0102;
+pub const WM_SYSKEYDOWN: u32 = 0x0104;
+pub const WM_SYSKEYUP: u32 = 0x0105;
 pub const WM_HOTKEY: u32 = 0x0312;
 pub const WM_APP: u32 = 0x8000;
 
@@ -149,6 +152,7 @@ pub const WS_BORDER: u32 = 0x00800000;
 pub const WS_TABSTOP: u32 = 0x00010000;
 pub const WS_OVERLAPPED: u32 = 0;
 pub const ES_AUTOHSCROLL: u32 = 0x0080;
+pub const ES_READONLY: u32 = 0x0800;
 pub const BS_DEFPUSHBUTTON: u32 = 0x00000001;
 pub const BS_PUSHBUTTON: u32 = 0x00000000;
 pub const SW_SHOW: i32 = 5;
@@ -184,6 +188,7 @@ pub const WM_CONTEXTMENU: u32 = 0x007B;
 
 pub const VK_RETURN: u32 = 0x0D;
 pub const VK_ESCAPE: u32 = 0x1B;
+pub const VK_TAB: u32 = 0x09;
 pub const VK_DOWN: u32 = 0x28;
 
 pub const SM_CXSCREEN: i32 = 0;
