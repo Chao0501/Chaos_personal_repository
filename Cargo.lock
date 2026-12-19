@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "island-hide-helper"
-version = "0.1.3"
+name = "quick-island-toggle"
+version = "0.1.4"

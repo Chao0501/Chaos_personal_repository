@@ -1,9 +1,16 @@
-# 岛仔隐藏助手（island-hide-helper）
+# 快捷显隐
 
 > **本地自用的非官方辅助工具，不是岛仔插件，不能通过岛仔插件集市投稿。**
 > 只适配并验证了 **岛仔 0.6.77 · Windows x64**。它依赖岛仔自身的托盘菜单与窗口消息，岛仔更新后可能失效。
 
 用全局快捷键 `Ctrl+Alt+H`（默认；可在托盘菜单修改）在岛仔的「显示」与「隐藏」之间切换。
+
+## 0.1.4 的变化
+
+- 按官方插件风格的名称规则更名为 **快捷显隐**（英文短名 `quick-island-toggle`）：GitHub 仓库、本地目录、Cargo 包、可执行文件、窗口/托盘/关于界面统一使用新名称。旧仓库链接会由 GitHub 自动跳转。
+- 旧数据目录 `%APPDATA%\DaozaiHideHelper`、`%LOCALAPPDATA%\DaozaiHideHelper` 首次启动时自动迁移为 `%APPDATA%\quick-island-toggle`、`%LOCALAPPDATA%\quick-island-toggle`；快捷键配置和日志保留。
+- 0.1.3 的关于窗口静音、0.1.2 的快捷键录制功能不变。
+- GitHub Release：https://github.com/Chao0501/quick-island-toggle/releases/tag/v0.1.4
 
 ## 0.1.3 的变化
 
@@ -56,14 +63,14 @@
 
 ## 使用
 
-1. 运行 `island-hide-helper.exe`（发布版构建后位于 `target\release\`，或用构建脚本复制到 `dist\`）。
-2. Windows 的任务栏托盘中会出现「岛仔隐藏助手」。Windows 11 可能把它折叠在托盘向上的小箭头里。
+1. 运行 `quick-island-toggle.exe`（发布版构建后位于 `target\release\`，或用构建脚本复制到 `dist\`）。
+2. Windows 的任务栏托盘中会出现「快捷显隐」。Windows 11 可能把它折叠在托盘向上的小箭头里。
 3. 按 `Ctrl+Alt+H` 隐藏 / 显示岛仔。
 4. 托盘菜单里可以：
    - **隐藏岛仔 / 显示岛仔**：与快捷键相同；
    - **设置快捷键…**：打开按键录制窗口；
    - **关于…**：查看版本、作者、版权、许可证和 GitHub 仓库链接；
-   - **打开日志文件夹**：在资源管理器中打开 `%LOCALAPPDATA%\DaozaiHideHelper`；
+   - **打开日志文件夹**：在资源管理器中打开 `%LOCALAPPDATA%\quick-island-toggle`；
    - **退出**：先恢复岛仔显示，再退出助手。
 
 ### 修改快捷键
@@ -97,10 +104,10 @@
 
 | 文件 | 用途 |
 |---|---|
-| `%APPDATA%\DaozaiHideHelper\config.ini` | 保存快捷键（默认 `hotkey=Ctrl+Alt+H`）。首次没有文件时使用默认键。 |
-| `%APPDATA%\DaozaiHideHelper\state.ini` | 隐藏期间的崩溃恢复记录（隐藏前的吉祥物开关）。正常显示时不存在。 |
-| `%LOCALAPPDATA%\DaozaiHideHelper\helper.log` | 本机诊断日志。达到 1 MB 时轮转为 `helper.log.1`，再旧一轮为 `helper.log.2`，最多约 3 MB。 |
-| `%LOCALAPPDATA%\DaozaiHideHelper\backups\` | 手工测试时留下的设置备份（如存在）；程序运行本身不会往这里写。 |
+| `%APPDATA%\quick-island-toggle\config.ini` | 保存快捷键（默认 `hotkey=Ctrl+Alt+H`）。首次没有文件时使用默认键。 |
+| `%APPDATA%\quick-island-toggle\state.ini` | 隐藏期间的崩溃恢复记录（隐藏前的吉祥物开关）。正常显示时不存在。 |
+| `%LOCALAPPDATA%\quick-island-toggle\helper.log` | 本机诊断日志。达到 1 MB 时轮转为 `helper.log.1`，再旧一轮为 `helper.log.2`，最多约 3 MB。 |
+| `%LOCALAPPDATA%\quick-island-toggle\backups\` | 手工测试时留下的设置备份（如存在）；程序运行本身不会往这里写。 |
 
 日志只记录本工具的操作和岛仔状态：版本、快捷键名称、窗口区域/可见性、相关开关值、菜单项 ID 和耗时；不记录歌曲名、歌词或任意键盘输入，不联网，不需要管理员权限，也不写入注册表或启动项。
 
@@ -143,7 +150,7 @@ cargo build --release
 powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 ```
 
-产物：`target\release\island-hide-helper.exe`，脚本还会复制到 `dist\island-hide-helper.exe`（`dist\` 不入库）。
+产物：`target\release\quick-island-toggle.exe`，脚本还会复制到 `dist\quick-island-toggle.exe`（`dist\` 不入库）。
 
 项目结构：
 
@@ -163,16 +170,16 @@ scripts/build.ps1     构建脚本
 ## 卸载 / 回滚
 
 1. 通过托盘菜单的「退出」关闭助手，确认岛仔已恢复为常规显示。
-2. 删除 `island-hide-helper.exe`（以及你自行创建的快捷方式）。
-3. 可选：删除 `%APPDATA%\DaozaiHideHelper\` 和 `%LOCALAPPDATA%\DaozaiHideHelper\`。
+2. 删除 `quick-island-toggle.exe`（以及你自行创建的快捷方式）。
+3. 可选：删除 `%APPDATA%\quick-island-toggle\` 和 `%LOCALAPPDATA%\quick-island-toggle\`。
 4. 如果隐藏期间助手被强行结束并且暂时没有再次运行它，请先手动关闭岛仔的「极简刘海」并恢复「岛仔吉祥物」。
-5. 源码回滚：上一版是标签 `v0.1.2`（提交 `95cf7fb`，按键录制版）；更早的 `v0.1.1`（提交 `5b8e37c`，手动输入快捷键）和 `v0.1.0`（提交 `4f5b210`，托盘鼠标点击）都可切回旧标签重新构建。
+5. 源码回滚：上一版（更名前）是标签 `v0.1.3`（提交 `3b94dfe`）；再往前是 `v0.1.2`（提交 `95cf7fb`，按键录制版）、`v0.1.1`（提交 `5b8e37c`，手动输入快捷键）和 `v0.1.0`（提交 `4f5b210`，托盘鼠标点击）。切回旧标签会回到旧名称和旧数据目录，配置需手动对应。
 
 ## 作者与版权
 
 - 作者：Chao0501
 - 版权：Copyright © 2026 Chao0501，保留所有权利。
 - 许可证：MIT，见 [LICENSE](LICENSE)。
-- 项目仓库：https://github.com/Chao0501/Chaos_personal_repository
+- 项目仓库：https://github.com/Chao0501/quick-island-toggle
 
 程序内的「关于…」窗口也显示这些信息；点「是」可在浏览器中打开该项目仓库。

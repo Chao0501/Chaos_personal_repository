@@ -14,10 +14,10 @@ use crate::logging;
 use crate::shortcut_capture::{self, ShortcutCapture};
 use crate::win32::*;
 
-pub const MAIN_CLASS: &str = "DaozaiHideHelper.Window";
-const SETTINGS_CLASS: &str = "DaozaiHideHelper.Settings";
-const MAIN_TITLE: &str = "岛仔隐藏助手";
-const SETTINGS_TITLE: &str = "岛仔隐藏助手 · 设置";
+pub const MAIN_CLASS: &str = "quick-island-toggle.Window";
+const SETTINGS_CLASS: &str = "quick-island-toggle.Settings";
+const MAIN_TITLE: &str = "快捷显隐";
+const SETTINGS_TITLE: &str = "快捷显隐 · 设置";
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const TRAY_CALLBACK_MSG: u32 = WM_APP + 1;
@@ -192,7 +192,7 @@ enum AcquireError {
 }
 
 fn acquire_instance() -> Result<InstanceGuard, AcquireError> {
-    let name = wide("Local\\DaozaiHideHelper.SingleInstance");
+    let name = wide("Local\\quick-island-toggle.SingleInstance");
     unsafe {
         SetLastError(0);
         let handle = CreateMutexW(null(), 0, name.as_ptr());
@@ -224,7 +224,7 @@ const ABOUT_MESSAGE_FLAGS: u32 = MB_YESNO | MB_DEFBUTTON2;
 
 fn about_text(hotkey: &str) -> String {
     format!(
-        "岛仔隐藏助手 {APP_VERSION}\n\n作者：Chao0501\n版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）。\n许可证：MIT License\n\nGitHub 仓库：\n{PROJECT_URL}\n\n点「是」在浏览器中打开 GitHub 仓库，点「否」只关闭本窗口。\n\n它用 {hotkey} 在「显示」和「隐藏」之间切换。一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
+        "快捷显隐 {APP_VERSION}\n\n作者：Chao0501\n版权归 Chao0501 所有（Copyright © 2026 Chao0501，保留所有权利）。\n许可证：MIT License\n\nGitHub 仓库：\n{PROJECT_URL}\n\n点「是」在浏览器中打开 GitHub 仓库，点「否」只关闭本窗口。\n\n它用 {hotkey} 在「显示」和「隐藏」之间切换。一般状态复用岛仔 0.6.77 的「极简刘海」细线显示和悬停逻辑；播放音乐且岛上歌词覆盖极简时，会直接隐藏岛仔窗口。它不是官方插件，不能投稿，也可能随岛仔更新失效。\n\n配置文件：\n{}\n\n日志文件：\n{}（自动轮转，菜单里可打开日志文件夹）",
         config::config_path().display(),
         config::log_path().display()
     )
@@ -235,7 +235,7 @@ fn fatal(message: &str) {
     let body = format!("{message}");
     show_message(
         null_mut(),
-        "岛仔隐藏助手",
+        "快捷显隐",
         &body,
         MB_OK | MB_ICONERROR | MB_TOPMOST,
     );
@@ -372,11 +372,7 @@ impl App {
         } else {
             "显示中"
         };
-        let tip = format!(
-            "岛仔隐藏助手 · {} · {}",
-            self.config.hotkey.display(),
-            state
-        );
+        let tip = format!("快捷显隐 · {} · {}", self.config.hotkey.display(), state);
         let mut data = NOTIFYICONDATAW::default();
         data.cb_size = size_of::<NOTIFYICONDATAW>() as u32;
         data.h_wnd = self.hwnd;
@@ -407,7 +403,7 @@ impl App {
     }
 
     fn add_tray_icon(&mut self) -> bool {
-        let tip = format!("岛仔隐藏助手 · {}", self.config.hotkey.display());
+        let tip = format!("快捷显隐 · {}", self.config.hotkey.display());
         let mut data = NOTIFYICONDATAW::default();
         data.cb_size = size_of::<NOTIFYICONDATAW>() as u32;
         data.h_wnd = self.hwnd;
@@ -442,7 +438,7 @@ impl App {
 
     fn show_about(&self) {
         let text = about_text(&self.config.hotkey.display());
-        let answer = show_message(self.hwnd, "关于岛仔隐藏助手", &text, ABOUT_MESSAGE_FLAGS);
+        let answer = show_message(self.hwnd, "关于快捷显隐", &text, ABOUT_MESSAGE_FLAGS);
         if answer == IDYES {
             unsafe {
                 let operation = wide("open");
@@ -586,7 +582,7 @@ impl App {
                         started.elapsed().as_millis(),
                         host_snapshot()
                     ));
-                    self.tray_notify("岛仔隐藏助手：显示失败", &error);
+                    self.tray_notify("快捷显隐：显示失败", &error);
                 }
             }
         } else {
@@ -605,7 +601,7 @@ impl App {
                         started.elapsed().as_millis(),
                         host_snapshot()
                     ));
-                    self.tray_notify("岛仔隐藏助手：隐藏失败", &error);
+                    self.tray_notify("快捷显隐：隐藏失败", &error);
                 }
             }
         }
@@ -1611,10 +1607,14 @@ fn message_loop(app: &mut App) {
 }
 
 pub fn run() {
+    let migrated_dirs = config::migrate_legacy_data_dirs();
     logging::install_panic_hook();
     logging::log(&format!(
-        "=== island-hide-helper {APP_VERSION} starting ==="
+        "=== quick-island-toggle {APP_VERSION} starting ==="
     ));
+    for note in migrated_dirs {
+        logging::log(&format!("data dir migration: {note}"));
+    }
     logging::log(&format!(
         "pid={} exe={:?} log={}",
         std::process::id(),
@@ -1711,7 +1711,7 @@ mod tests {
         assert!(text.contains("版权归 Chao0501 所有"));
         assert!(text.contains("Copyright © 2026 Chao0501"));
         assert!(text.contains("MIT License"));
-        assert!(text.contains("https://github.com/Chao0501/Chaos_personal_repository"));
+        assert!(text.contains("https://github.com/Chao0501/quick-island-toggle"));
         assert!(text.contains("Ctrl+Alt+H"));
         assert!(text.contains("点「是」"));
     }
