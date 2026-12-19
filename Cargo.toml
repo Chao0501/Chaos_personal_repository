@@ -1,6 +1,6 @@
 [package]
 name = "quick-island-toggle"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2021"
 authors = ["Chao0501"]
 description = "Local, unofficial hotkey toggle for showing and hiding the Daozai desktop island"
@@ -9,6 +9,9 @@ repository = "https://github.com/Chao0501/quick-island-toggle"
 publish = false
 
 [dependencies]
+
+[build-dependencies]
+winresource = "0.1.34"
 
 [profile.release]
 opt-level = "s"

@@ -193,6 +193,10 @@ pub const VK_DOWN: u32 = 0x28;
 
 pub const SM_CXSCREEN: i32 = 0;
 pub const SM_CYSCREEN: i32 = 1;
+pub const SM_CXICON: i32 = 11;
+pub const SM_CYICON: i32 = 12;
+pub const SM_CXSMICON: i32 = 49;
+pub const SM_CYSMICON: i32 = 50;
 
 pub const MOD_ALT: u32 = 0x0001;
 pub const MOD_CONTROL: u32 = 0x0002;
@@ -210,6 +214,9 @@ pub const IDYES: i32 = 6;
 
 pub const IDI_APPLICATION: usize = 32512;
 pub const IDC_ARROW: usize = 32512;
+pub const IMAGE_ICON: u32 = 1;
+pub const LR_DEFAULTCOLOR: u32 = 0;
+pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: *mut c_void = -4isize as *mut c_void;
 pub const DEFAULT_GUI_FONT: i32 = 17;
 
 pub const ERROR_ALREADY_EXISTS: u32 = 183;
@@ -293,6 +300,16 @@ extern "system" {
     pub fn RegisterHotKey(hWnd: HWND, id: i32, fsModifiers: u32, vk: u32) -> BOOL;
     pub fn UnregisterHotKey(hWnd: HWND, id: i32) -> BOOL;
     pub fn LoadIconW(hInstance: HINSTANCE, lpIconName: *const u16) -> HICON;
+    pub fn LoadImageW(
+        hInstance: HINSTANCE,
+        lpszName: *const u16,
+        uType: u32,
+        cxDesired: i32,
+        cyDesired: i32,
+        fuLoad: u32,
+    ) -> HICON;
+    pub fn DestroyIcon(hIcon: HICON) -> BOOL;
+    pub fn SetThreadDpiAwarenessContext(dpiContext: *mut c_void) -> *mut c_void;
     pub fn LoadCursorW(hInstance: HINSTANCE, lpCursorName: *const u16) -> HCURSOR;
     pub fn CreatePopupMenu() -> HMENU;
     pub fn AppendMenuW(hMenu: HMENU, uFlags: u32, uIDNewItem: usize, lpNewItem: *const u16)

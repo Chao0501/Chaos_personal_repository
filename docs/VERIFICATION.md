@@ -1,8 +1,10 @@
 # 验证记录
 
-验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2、0.1.3、0.1.4）。当前验证对象：仓库 `feat/helper-mvp` 分支的 **0.1.4**。
+验证日期：2026-12-17（0.1.1）、2026-12-19（0.1.2、0.1.3、0.1.4、0.1.5）。当前验证对象：仓库 `feat/app-icon` 分支的 **0.1.5**。
 
 > 0.1.4 起项目由「岛仔隐藏助手 / island-hide-helper」更名为「快捷显隐 / quick-island-toggle」；文内旧版本的哈希与提交仍为当时实际值，旧版本文件名仍写作旧名；当前名称为「快捷显隐」。
+
+0.1.5 发布 exe：`dist\quick-island-toggle.exe`，371712 字节，SHA-256 `2E960606763F5D8011472A88AB9CBFAED02164B183B598BA80DA5D1AA9FED1DB`。
 
 0.1.4 发布 exe：`dist\quick-island-toggle.exe`，220160 字节，SHA-256 `E69A0FE9A4D6EFAEE83ABB52C9DEC2E79A0B2418266F7C66DEF8EFFAFF1F3D6C`。
 
@@ -35,6 +37,8 @@
 
 ## 自动测试
 
+0.1.5：`cargo test --locked`：**28 passed，0 failed**（新增 `embedded_app_icon_resource_supports_all_ico_sizes`，验证嵌入的 7 个 ICO 帧均可由 `LoadImageW` 加载）；`cargo fmt --all --check`、`cargo check --locked --all-targets` 与 `scripts/build.ps1` 通过。
+
 0.1.4：`cargo test --locked`：**27 passed，0 failed**（新增 `migrates_legacy_data_root_once`，覆盖旧数据目录迁移）；`cargo fmt --all --check` 与 `scripts/build.ps1` 通过。
 
 0.1.3：`cargo test --locked`：**26 passed，0 failed**；新增 `about_message_does_not_request_an_icon_sound`，断言关于窗口的 MessageBox 不带图标标志；`cargo fmt --all --check` 与 `scripts/build.ps1` 均通过。
@@ -42,6 +46,16 @@
 0.1.2：`cargo test --locked`：**25 passed，0 failed**（新增 17 个 `shortcut_capture` 状态机测试 + 原有 8 个）；`cargo fmt --all --check` 通过。新增测试覆盖：Alt→Q 实时显示与锁定、松开不丢、只修饰键/只主键清空、Ctrl→Alt→Shift 顺序、多主键最后按下生效、修饰键补按、重复 keydown、Esc 两段取消语义、失焦保留/丢弃、F12/Alt+F4 拒绝、Space/F1–F11/Ctrl+F4 允许等。
 
 0.1.1 时：`cargo test --locked` 为 8 passed；覆盖快捷键解析、岛仔设置解析、隐藏恢复设置重写、日志轮转、关于文本。
+
+## 0.1.5 的实测结果
+
+- **素材**：`assets/app.ico` 原样复制自用户生成的「快捷显隐.ico」（148907 字节）；Pillow 校验 7 帧为 16/24/32/48/64/128/256（RGBA，边角透明）。另收 `icon-rounded-1024.png`、`icon-transparent-1024.png`、`icon-preview.png`，并生成 `icon-512.png`（282081 字节）与 `social-preview.png`（1280×640，343472 字节）。
+- **资源嵌入**：新增 `build.rs`，用 winresource 0.1.34 将 `assets/app.ico` 编为资源 ID 1，并写入版本信息；依赖只用于构建。`ExtractIconExW(exe, -1, …)` 从 0.1.4 时的 **0 组**变为 **1 组**；`VersionInfo` 读到 `FileDescription=快捷显隐`、`ProductName=快捷显隐`、`FileVersion=0.1.5`、`ProductVersion=0.1.5`、`OriginalFilename=quick-island-toggle.exe`、`CompanyName=Chao0501`、`LegalCopyright=Copyright © 2026 Chao0501`。exe 从 220160 字节变为 **371712 字节**。
+- **运行**：旧 0.1.4 用 `WM_CLOSE` 正常退出（日志 `=== exit ===`），把 `dist\quick-island-toggle.exe` 替换为 0.1.5 后重启；日志 `=== quick-island-toggle 0.1.5 starting ===`、`app icons loaded from resource: large=48x48, small=24x24`。本机 150% 缩放（144 DPI），与线程 DPI 上下文中的 `GetSystemMetrics` 48/24 一致；加载后已恢复线程 DPI 上下文，没有改动整个进程的 DPI 行为。
+- **界面**：打开「快捷显隐 · 设置」后，标题栏左上角显示新图标；打开任务栏隐藏图标溢出面板，左上角显示新的「快捷显隐」24px 图标。用 `GetWindowRect` 和 `Shell_NotifyIconGetRect` 定位后截图确认。
+- **热键回归**：关闭设置窗口后日志 `settings: restored global hotkey Alt+Q id=19784`；用 `keybd_event` 实际按两次 Alt+Q：hide 133 ms 到 100×24 / `minimal=true`，show 84 ms 回到 normal / `pet=true`，日志 `cursor_unchanged=true`。起点和终点均为 normal、`pet=true`，设置未变。
+- **没有改动**：没有把 About 窗口的 `MB_ICONINFORMATION` 加回来，`about_message_does_not_request_an_icon_sound` 继续通过；没有改动热键、隐藏/恢复或设置逻辑。
+- **发布**：GitHub Release `v0.1.5` 为 Latest；附件 `quick-island-toggle.exe`（371712 字节，SHA-256 `2E96…D1DB`）、`quick-island-toggle-v0.1.5-windows-x64.zip` 和 `SHA256SUMS.txt`；zip 内含 LICENSE、README.md、docs/VERIFICATION.md、exe 与 `assets/`。下载后 SHA-256 与 `SHA256SUMS.txt` 一致。
 
 ## 0.1.4 的实测结果
 
@@ -171,6 +185,8 @@
 ## 未覆盖 / 边界
 
 - 其他岛仔版本；其他停靠边/胶囊/大小/多屏/混合 DPI 的完整组合。
+- 0.1.5 的图标验证限于本机 150% 缩放；100%/125%/200% 缩放和混合 DPI 没有逐一实测。
+- 0.1.5 没有重跑 0.1.4 的歌词、恢复/持久化和设置录制等整套手动场景；只重跑了自动测试、真实 Alt+Q 隐藏/显示、标题栏与托盘截图验证。Explorer 文件图标与「文件属性」只通过 `ExtractIconExW` / `VersionInfo` 资源探测确认，没有另开资源管理器窗口截图。
 - MSAA 不可用时的真实鼠标回退：本轮所有测试 MSAA 都成功，回退分支未实测；它沿用 0.1.0 已验证的鼠标点击代码。
 - 在菜单短暂出现的约 45–60 ms 内同时用鼠标点菜单的异常交互（可能出现选错，再按一次即可）。
 - 去掉防误展开等待后，所有指针位置的长期行为矩阵（仅验证了上述「显示前指针在 (800,20)」场景 1.2 s 内未自动展开）。

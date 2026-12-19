@@ -26,6 +26,7 @@ const WM_APP_TOGGLE: u32 = WM_APP + 21;
 const TIMER_ID: usize = 1;
 const TRAY_UID: u32 = 1;
 const HOTKEY_IDS: [i32; 2] = [0x4D48, 0x4D49];
+const APP_ICON_RESOURCE_ID: usize = 1;
 
 const ID_HOTKEY_EDIT: i32 = 101;
 const ID_HOTKEY_HINT: i32 = 102;
@@ -248,7 +249,66 @@ fn copy_wide(dst: &mut [u16], text: &str) {
     dst[count] = 0;
 }
 
-fn register_classes(hinst: HINSTANCE, icon: HICON) -> Result<(), String> {
+#[derive(Clone, Copy)]
+struct AppIcons {
+    large: HICON,
+    small: HICON,
+}
+
+/// Loads the embedded multi-size application icon at the pixel sizes selected by the
+/// system DPI. The thread-scoped context is restored before returning so the rest of
+/// the process keeps its original (DPI-unaware) layout behaviour.
+fn load_app_icons(hinst: HINSTANCE) -> AppIcons {
+    unsafe {
+        let previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+        let large_cx = GetSystemMetrics(SM_CXICON);
+        let large_cy = GetSystemMetrics(SM_CYICON);
+        let small_cx = GetSystemMetrics(SM_CXSMICON);
+        let small_cy = GetSystemMetrics(SM_CYSMICON);
+        let icon_name = APP_ICON_RESOURCE_ID as *const u16;
+        let large = LoadImageW(
+            hinst,
+            icon_name,
+            IMAGE_ICON,
+            large_cx,
+            large_cy,
+            LR_DEFAULTCOLOR,
+        );
+        let small = LoadImageW(
+            hinst,
+            icon_name,
+            IMAGE_ICON,
+            small_cx,
+            small_cy,
+            LR_DEFAULTCOLOR,
+        );
+        if !previous.is_null() {
+            let _ = SetThreadDpiAwarenessContext(previous);
+        }
+        if large.is_null() || small.is_null() {
+            logging::log(&format!(
+                "app icon resource load failed (large={large:?}, small={small:?}); using system fallback"
+            ));
+            if !large.is_null() {
+                let _ = DestroyIcon(large);
+            }
+            if !small.is_null() {
+                let _ = DestroyIcon(small);
+            }
+            let fallback = LoadIconW(null_mut(), IDI_APPLICATION as usize as *const u16);
+            return AppIcons {
+                large: fallback,
+                small: fallback,
+            };
+        }
+        logging::log(&format!(
+            "app icons loaded from resource: large={large_cx}x{large_cy}, small={small_cx}x{small_cy}"
+        ));
+        AppIcons { large, small }
+    }
+}
+
+fn register_classes(hinst: HINSTANCE, icons: AppIcons) -> Result<(), String> {
     unsafe {
         let cursor = LoadCursorW(null_mut(), IDC_ARROW as usize as *const u16);
         let background = GetSysColorBrush(COLOR_WINDOW);
@@ -260,12 +320,12 @@ fn register_classes(hinst: HINSTANCE, icon: HICON) -> Result<(), String> {
             cb_cls_extra: 0,
             cb_wnd_extra: 0,
             h_instance: hinst,
-            h_icon: icon,
+            h_icon: icons.large,
             h_cursor: cursor,
             hbr_background: background,
             lpsz_menu_name: null(),
             lpsz_class_name: main_class.as_ptr(),
-            h_icon_sm: icon,
+            h_icon_sm: icons.small,
         };
         if RegisterClassExW(&main_wc) == 0 {
             return Err(format!("注册主窗口类失败（错误 {}）", GetLastError()));
@@ -278,12 +338,12 @@ fn register_classes(hinst: HINSTANCE, icon: HICON) -> Result<(), String> {
             cb_cls_extra: 0,
             cb_wnd_extra: 0,
             h_instance: hinst,
-            h_icon: icon,
+            h_icon: icons.large,
             h_cursor: cursor,
             hbr_background: background,
             lpsz_menu_name: null(),
             lpsz_class_name: settings_class.as_ptr(),
-            h_icon_sm: icon,
+            h_icon_sm: icons.small,
         };
         if RegisterClassExW(&settings_wc) == 0 {
             return Err(format!("注册设置窗口类失败（错误 {}）", GetLastError()));
@@ -1649,8 +1709,8 @@ pub fn run() {
     };
 
     let hinst = unsafe { GetModuleHandleW(null_mut()) };
-    let icon = unsafe { LoadIconW(null_mut(), IDI_APPLICATION as usize as *const u16) };
-    if let Err(error) = register_classes(hinst, icon) {
+    let icons = load_app_icons(hinst);
+    if let Err(error) = register_classes(hinst, icons) {
         fatal(&error);
         return;
     }
@@ -1684,7 +1744,7 @@ pub fn run() {
         return;
     }
 
-    let mut app = App::new(hwnd, config, saved, icon);
+    let mut app = App::new(hwnd, config, saved, icons.small);
     if !startup_checks(&mut app) {
         app.shutdown();
         unsafe {
@@ -1703,6 +1763,35 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn embedded_app_icon_resource_supports_all_ico_sizes() {
+        let hinst = unsafe { GetModuleHandleW(null_mut()) };
+        for (cx, cy) in [
+            (16, 16),
+            (24, 24),
+            (32, 32),
+            (48, 48),
+            (64, 64),
+            (128, 128),
+            (256, 256),
+        ] {
+            let icon = unsafe {
+                LoadImageW(
+                    hinst,
+                    APP_ICON_RESOURCE_ID as *const u16,
+                    IMAGE_ICON,
+                    cx,
+                    cy,
+                    LR_DEFAULTCOLOR,
+                )
+            };
+            assert!(!icon.is_null(), "missing embedded icon frame {cx}x{cy}");
+            unsafe {
+                let _ = DestroyIcon(icon);
+            }
+        }
+    }
 
     #[test]
     fn about_text_has_author_copyright_and_repo_link() {

@@ -1,9 +1,21 @@
+<p align="center">
+  <img src="assets/icon-rounded-1024.png" width="132" alt="快捷显隐图标">
+</p>
+
 # 快捷显隐
 
 > **本地自用的非官方辅助工具，不是岛仔插件，不能通过岛仔插件集市投稿。**
 > 只适配并验证了 **岛仔 0.6.77 · Windows x64**。它依赖岛仔自身的托盘菜单与窗口消息，岛仔更新后可能失效。
 
 用全局快捷键 `Ctrl+Alt+H`（默认；可在托盘菜单修改）在岛仔的「显示」与「隐藏」之间切换。
+
+## 0.1.5 的变化
+
+- 更换「快捷显隐」应用图标：exe 内嵌 16/24/32/48/64/128/256 七种尺寸；文件图标、窗口大/小图标和系统托盘统一使用新图标，并按系统 DPI 选取对应尺寸。
+- 补齐 exe 的版本信息：`FileDescription` / `ProductName` 为「快捷显隐」，`FileVersion` / `ProductVersion` 为 `0.1.5`，`OriginalFilename` 为 `quick-island-toggle.exe`，`CompanyName` 为 `Chao0501`，`LegalCopyright` 为 `Copyright © 2026 Chao0501`。
+- 新增 `build.rs`（构建期依赖 `winresource`）编译图标与版本资源，不引入运行时依赖。
+- 图标与品牌素材在 `assets/`：`app.ico`、1024px 圆角版/透明底源图、512px 头像、1280×640 社交预览图和多尺寸预览图。
+- GitHub Release：https://github.com/Chao0501/quick-island-toggle/releases/tag/v0.1.5
 
 ## 0.1.4 的变化
 
@@ -139,7 +151,7 @@
 
 ## 从源码构建
 
-环境：Rust stable（本机 1.100.1）加 MSVC 工具链。Visual Studio 2022 Community 已安装 C++ 构建工具和 Windows SDK 即可；本机使用 Windows 11 26100 验证。
+环境：Rust stable（本机 1.100.1）加 MSVC 工具链。Visual Studio 2022 Community 已安装 C++ 构建工具和 Windows SDK 即可（`build.rs` 会用其中的 `rc.exe` 编译图标与版本资源）；本机使用 Windows 11 26100 验证。
 
 ```powershell
 # 在仓库根目录
@@ -155,6 +167,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1
 项目结构：
 
 ```text
+build.rs        Windows 图标与版本资源构建脚本
+assets/         应用图标与品牌素材
 src/main.rs     入口
 src/app.rs      消息循环、托盘、设置窗口、状态机与恢复流程
 src/daozai.rs   岛仔窗口/托盘菜单/MSAA 无障碍调用/窗口消息桥接
@@ -173,7 +187,7 @@ scripts/build.ps1     构建脚本
 2. 删除 `quick-island-toggle.exe`（以及你自行创建的快捷方式）。
 3. 可选：删除 `%APPDATA%\quick-island-toggle\` 和 `%LOCALAPPDATA%\quick-island-toggle\`。
 4. 如果隐藏期间助手被强行结束并且暂时没有再次运行它，请先手动关闭岛仔的「极简刘海」并恢复「岛仔吉祥物」。
-5. 源码回滚：上一版（更名前）是标签 `v0.1.3`（提交 `3b94dfe`）；再往前是 `v0.1.2`（提交 `95cf7fb`，按键录制版）、`v0.1.1`（提交 `5b8e37c`，手动输入快捷键）和 `v0.1.0`（提交 `4f5b210`，托盘鼠标点击）。切回旧标签会回到旧名称和旧数据目录，配置需手动对应。
+5. 源码回滚：上一版是 `v0.1.4`（提交 `5210d97`，更名与数据目录迁移）；更名前是 `v0.1.3`（提交 `3b94dfe`）；再往前是 `v0.1.2`（提交 `95cf7fb`，按键录制版）、`v0.1.1`（提交 `5b8e37c`，手动输入快捷键）和 `v0.1.0`（提交 `4f5b210`，托盘鼠标点击）。切回旧标签会回到旧名称和旧数据目录，配置需手动对应。
 
 ## 作者与版权
 
